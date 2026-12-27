@@ -42,8 +42,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +68,7 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.homeShelfKeys
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
@@ -140,6 +144,19 @@ fun HomeScreen(
     isPlaying: Boolean = false,
 ) {
     val recentsViewType by AppUi.host.homeRecentsViewType.collectAsStateWithLifecycle()
+    val shelves = if (state is UiState.Success) state.data else emptyList()
+    var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    val filteredShelves = remember(shelves, selectedCategory) {
+        when (selectedCategory) {
+            "Recents" -> shelves.filter { it.title.contains("Recent", true) || it.title.contains("Listen again", true) || it.title.contains("Speed", true) }
+            "Mixes" -> shelves.filter { it.title.contains("Mix", true) || it.title.contains("Radio", true) || it.title.contains("Pick", true) }
+            "Albums" -> shelves.filter { it.title.contains("Album", true) || it.title.contains("Release", true) || it.title.contains("New", true) }
+            "Songs" -> shelves.filter { s -> s.items.any { it.videoId != null } }
+            "Discover" -> shelves.filter { it.title.contains("Discover", true) || it.title.contains("Trend", true) || it.title.contains("Chart", true) || it.title.contains("Mood", true) }
+            else -> shelves
+        }.ifEmpty { shelves }
+    }
+    val shelfKeys = remember(filteredShelves) { homeShelfKeys(filteredShelves) }
 
     PullToRefresh(
         refreshing = refreshing,
@@ -162,10 +179,35 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title) }
+                item(key = "home-heading", contentType = "heading") { HomeTitle(title) }
+            }
+            if (state is UiState.Success && shelves.isNotEmpty()) {
+                item(key = "home-category-chips", contentType = "chips") {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        contentPadding = PaddingValues(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val categories = listOf("All", "Recents", "Mixes", "Albums", "Songs", "Discover")
+                        items(categories, key = { it }) { category ->
+                            val selected = selectedCategory == category
+                            androidx.compose.material3.FilterChip(
+                                selected = selected,
+                                onClick = { selectedCategory = category },
+                                shape = CircleShape,
+                                label = {
+                                    Text(
+                                        category,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
             }
             if (!signedIn && onSignIn != null) {
-                item {
+                item(key = "home-sign-in", contentType = "sign-in") {
                     SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(bottom = 8.dp))
                 }
             }
@@ -192,7 +234,8 @@ fun HomeScreen(
                     // Recently Played lands, every real shelf must retain its
                     // compact-card layout instead of briefly becoming a hero.
                     itemsIndexedShelves(
-                        shelves = state.data,
+                        shelves = filteredShelves,
+                        shelfKeys = shelfKeys,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
@@ -241,6 +284,7 @@ fun HomeScreen(
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     shelves: List<HomeShelf>,
+    shelfKeys: List<String>,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
@@ -250,9 +294,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     onRecentsViewTypeToggle: () -> Unit,
 ) {
     shelves.forEachIndexed { index, shelf ->
-        item(key = shelf.title + index) {
+        val isRecents = index == 0 && shelf.title.equals(RECENTS_TITLE, ignoreCase = true)
+        val type = when {
+            isRecents -> "recents-$recentsViewType"
+            index == 0 && firstIsHero -> "hero-shelf"
+            else -> "card-shelf"
+        }
+        item(key = shelfKeys[index], contentType = type) {
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
-            if (index == 0 && shelf.title.equals(RECENTS_TITLE, ignoreCase = true)) {
+            if (isRecents) {
                 RecentShelf(
                     shelf = shelf,
                     onItemClick = openItem,
@@ -294,6 +344,7 @@ private fun RecentShelf(
     viewType: LibraryViewType,
     onViewTypeToggle: () -> Unit,
 ) {
+    val columns = remember(shelf.items) { shelf.items.chunked(RECENT_TRACKS_PER_COLUMN) }
     Column(Modifier.padding(bottom = 26.dp)) {
         RecentSectionHeader(
             title = shelf.title,
@@ -308,7 +359,7 @@ private fun RecentShelf(
                     contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(shelf.items.chunked(RECENT_TRACKS_PER_COLUMN)) { column ->
+                    items(columns, contentType = { "recent-tracks" }) { column ->
                         Column(Modifier.width(columnWidth)) {
                             column.forEach { item ->
                                 RecentTrackRow(

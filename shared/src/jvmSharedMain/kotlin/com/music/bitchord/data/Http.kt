@@ -2,8 +2,11 @@ package com.music.bitchord.data
 
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
+import java.net.Inet4Address
+import java.net.InetAddress
 import okio.Buffer
 import okio.BufferedSource
 import okio.ForwardingSource
@@ -130,7 +133,40 @@ object Http {
         chain.proceed(request)
     }
 
+    /**
+     * When restrictive IPv6 routes cause YouTube/googlevideo stream refusals or
+     * timeouts, callers can trigger [preferIpv4Temporarily] so subsequent DNS
+     * lookups try IPv4 addresses first for [IPV4_STICKY_MS].
+     */
+    @Volatile
+    private var preferIpv4UntilMs = 0L
+
+    private const val IPV4_STICKY_MS = 15L * 60L * 1000L
+
+    val isPreferringIpv4: Boolean
+        get() = MonotonicClock.nowMs() < preferIpv4UntilMs
+
+    fun preferIpv4Temporarily(reason: String, durationMs: Long = IPV4_STICKY_MS) {
+        val until = MonotonicClock.nowMs() + durationMs
+        if (until > preferIpv4UntilMs) {
+            preferIpv4UntilMs = until
+            TrackLog.w("KlyraHttp", "Enabling smart IPv4-first routing for ${durationMs / 60_000}m ($reason)")
+        }
+    }
+
+    fun resetAddressFamilyPreference() {
+        preferIpv4UntilMs = 0L
+    }
+
+    private val smartDns = Dns { hostname ->
+        val resolved = Dns.SYSTEM.lookup(hostname)
+        if (!isPreferringIpv4 || resolved.size <= 1) return@Dns resolved
+        val (ipv4, other) = resolved.partition { it is Inet4Address }
+        if (ipv4.isEmpty()) resolved else ipv4 + other
+    }
+
     val client: OkHttpClient = OkHttpClient.Builder()
+        .dns(smartDns)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)

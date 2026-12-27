@@ -11,6 +11,7 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.LastPlayerScreen
+import com.music.bitchord.data.settings.NowPlayingStyle
 import com.music.bitchord.data.settings.SmartAnalysis
 import com.music.bitchord.data.settings.MixBlend
 import com.music.bitchord.data.settings.TransitionWindow
@@ -165,10 +166,17 @@ interface PlayerSettingsSource {
     val syncedLyrics: StateFlow<Boolean>
     val translationLanguage: StateFlow<String>
     val versionAlignmentInProgress: StateFlow<Boolean>
+    val nowPlayingStyle: StateFlow<NowPlayingStyle> get() = DefaultNowPlayingStyle
+    val artworkAnimationIntensity: StateFlow<Float> get() = DefaultArtworkAnimationIntensity
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+    fun setNowPlayingStyle(value: NowPlayingStyle) = Unit
+    fun setArtworkAnimationIntensity(value: Float) = Unit
 }
+
+private val DefaultNowPlayingStyle = MutableStateFlow(NowPlayingStyle.LIQUID_GLASS)
+private val DefaultArtworkAnimationIntensity = MutableStateFlow(1f)
 
 /** The player's name for the installed host's settings, read where AppSettings used to be. */
 internal val PlayerSettings: PlayerSettingsSource

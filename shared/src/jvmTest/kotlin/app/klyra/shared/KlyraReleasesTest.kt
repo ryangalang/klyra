@@ -6,6 +6,7 @@ class KlyraReleasesTest {
     private fun release(name: String = "Klyra-Android-arm64.apk", digest: String = "a".repeat(64), host: String = "https://github.com/ryangalang/klyra/releases/download/v1.8-klyra.8/") =
         """{"tag_name":"v1.8-klyra.8","assets":[{"name":"$name","state":"uploaded","size":42,"digest":"sha256:$digest","browser_download_url":"$host$name"}]}"""
     @Test fun comparesKlyraRevisionsNumerically() {
+        assertTrue(KlyraReleases.newer("1.8-klyra.8", "1.8-klyra.7"))
         assertTrue(KlyraReleases.newer("1.8-klyra.10", "1.8-klyra.9"))
         assertFalse(KlyraReleases.newer("1.8-klyra.7", "1.8-klyra.7"))
         assertFalse(KlyraReleases.newer("1.8-klyra.6", "1.8-klyra.7"))

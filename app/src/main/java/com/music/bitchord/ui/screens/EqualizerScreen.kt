@@ -257,6 +257,13 @@ fun EqualizerScreen(
                 }
             }
 
+            TenBandAutoEqPanel(
+                enabled = enabled,
+                currentRouteKey = outputStatus.deviceName.ifBlank { "default" },
+                legacyBands = bands,
+                onApplyLegacyBands = { AppSettings.setEqualizerBands(it) },
+            )
+
         }
 
         // Outside the dimmed block on purpose: the device's own panel works

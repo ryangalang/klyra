@@ -13,6 +13,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.MixBlend
+import com.music.bitchord.data.settings.NowPlayingStyle
 import com.music.bitchord.data.settings.SmartAnalysis
 import com.music.bitchord.data.settings.TransitionWindow
 import com.music.bitchord.ui.player.AudioOutputDevice
@@ -213,6 +214,8 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
     override val syncedLyrics = MutableStateFlow(true)
     override val translationLanguage = MutableStateFlow("")
     override val versionAlignmentInProgress = MutableStateFlow(false)
+    override val nowPlayingStyle = DesktopAppearanceSettings.nowPlayingStyle
+    override val artworkAnimationIntensity = DesktopAppearanceSettings.artworkAnimationIntensity
 
     override fun setLastPlayerScreen(value: LastPlayerScreen) {
         lastPlayerScreen.value = value
@@ -224,6 +227,9 @@ internal object DesktopPlayerSettings : PlayerSettingsSource {
         lyricsOffsetMs.value = clamped
         persistence.saveInt(KEY_LYRICS_OFFSET, clamped)
     }
+
+    override fun setNowPlayingStyle(value: NowPlayingStyle) = DesktopAppearanceSettings.setNowPlayingStyle(value)
+    override fun setArtworkAnimationIntensity(value: Float) = DesktopAppearanceSettings.setArtworkAnimationIntensity(value)
 
     private const val KEY_LAST_SCREEN = "last_player_screen"
     private const val KEY_LYRICS_OFFSET = "lyrics_offset_ms"

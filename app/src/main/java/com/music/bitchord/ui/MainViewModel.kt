@@ -639,7 +639,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onSuccess = {
                     // Liked Music is now out of date either way.
                     libraryStale = true
-                    if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
+                    if (status == LikeStatus.LIKE) {
+                        val allowed = com.music.bitchord.download.DownloadRetentionPolicy.shouldAutoDownloadLiked(
+                            keepLikedDownloaded = AppSettings.keepLikedDownloaded.value,
+                            wifiOnly = AppSettings.wifiOnlyDownloads.value,
+                            isMeteredConnection = AppSettings.meteredConnection.value,
+                            alreadyDownloaded = videoId in Downloads.saved.value,
+                        )
+                        if (allowed) {
+                            knownSongById(videoId)?.let { song ->
+                                Downloads.enqueue(getApplication(), song, "Liked Songs")
+                            }
+                        }
+                    } else {
+                        dropFromLikedLists(videoId)
+                    }
                     // Clearing the heart means forgetting the song, not
                     // demoting it — see [forgetFromLibrary].
                     val unliked = previous == LikeStatus.LIKE &&
@@ -707,6 +721,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 page.copy(songs = UiState.Success(songs.filterNot { it.videoId == videoId }))
             }
         }
+    }
+
+    private fun knownSongById(videoId: String): Song? {
+        (_librarySongs.value as? UiState.Success)?.data?.firstOrNull { it.videoId == videoId }?.let { return it }
+        _detailStack.value.asReversed().forEach { page ->
+            (page.songs as? UiState.Success)?.data?.firstOrNull { it.videoId == videoId }?.let { return it }
+        }
+        return null
     }
 
     /** The heart: liked becomes neutral, anything else becomes liked. */

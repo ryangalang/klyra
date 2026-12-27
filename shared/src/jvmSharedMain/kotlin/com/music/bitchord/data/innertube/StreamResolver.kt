@@ -425,11 +425,19 @@ object StreamResolver {
     private suspend fun resolveUncached(videoId: String): Stream {
         val resolveStart = MonotonicClock.nowMs()
         val stream = try {
-            timed("$videoId InnerTubeX") { innerTubeXStream(videoId) }
-                ?: run {
-                    TrackLog.w(TAG, "InnerTubeX found no usable stream for $videoId; falling back to extraction")
-                    timed("$videoId newPipeStream") { newPipeStream(videoId, ::pickForQuality) }
-                }
+            // Race NewPipe only if InnerTubeX hasn't returned within 1.8s; loser is cancelled immediately.
+            StreamRace.race(
+                secondaryDelayMs = 1_800L,
+                primary = { timed("$videoId InnerTubeX") { innerTubeXStream(videoId) } },
+                secondary = {
+                    TrackLog.w(TAG, "InnerTubeX slow/empty for $videoId; racing NewPipe fallback")
+                    timed("$videoId newPipeStream") { runCatching { newPipeStream(videoId, ::pickForQuality) }.getOrNull() }
+                },
+            ) ?: run {
+                TrackLog.w(TAG, "Race produced no usable stream for $videoId; retrying NewPipe with IPv4 fallback")
+                Http.preferIpv4Temporarily("stream resolve exhausted for $videoId")
+                timed("$videoId newPipeStream retry") { newPipeStream(videoId, ::pickForQuality) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: LinkageError) {
@@ -839,6 +847,9 @@ object StreamResolver {
         // them. A module's stream URL answering 404 is that server's business,
         // and must not bench a YouTube client.
         if (url.toHttpUrlOrNull()?.host?.endsWith("googlevideo.com") != true) return
+        if (responseCode == 403) {
+            Http.preferIpv4Temporarily("googlevideo 403 refusal")
+        }
         val videoId = InnerTubeXResolver.onRefused(url)
             // The map is a latency cache of a few dozen entries, so finding the
             // way back from a URL costs nothing worth measuring.

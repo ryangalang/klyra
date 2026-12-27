@@ -138,19 +138,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
         // suspend call chain that reaches it (a track's canvas lookup) has
         // one to hand — see SpotifyToken's doc for why.
         SpotifyToken.init(this)
-        // A sideloaded update is just a new APK over the old one, so app data —
-        // including whatever the old build left in these caches — survives it
-        // untouched. Wipe both on the first launch of a higher versionCode so a
-        // format or key change between builds can't serve stale or mismatched
-        // bytes from a cache the new code didn't write.
-        if (AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)) {
-            AudioCache.clear()
-            SingletonImageLoader.get(this).let { loader ->
-                loader.memoryCache?.clear()
-                loader.diskCache?.clear()
-            }
-        }
+        // This update keeps the same artwork and audio cache formats. Retain the
+        // existing entries so returning Home rows do not redownload/redecode all
+        // their covers after installation. A future format migration must target
+        // that cache explicitly instead of flushing everything for a version bump.
+        AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)
         // Initialize LastFM with saved settings if available
+        com.music.bitchord.data.scrobbling.ScrobbleQueue.init(filesDir)
         initLastfm()
         // The public "apps open right now" count; see Presence.
         // KLYRA does not report installations to upstream BitChord's presence service.

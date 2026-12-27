@@ -454,6 +454,16 @@ object AppSettings {
      * [NowPlayingScreen][com.music.bitchord.ui.player.NowPlayingScreen].
      */
     val fullBleedArtwork = MutableStateFlow(true)
+    val nowPlayingStyle = MutableStateFlow(NowPlayingStyle.LIQUID_GLASS)
+    val artworkAnimationIntensity = MutableStateFlow(1f)
+    val keepLikedDownloaded = MutableStateFlow(false)
+    /** 0 = unlimited; otherwise max MB for automatic offline retention. */
+    val downloadStorageCapMb = MutableStateFlow(0)
+    val pinnedDownloadIds = MutableStateFlow<Set<String>>(emptySet())
+    /** BitChord v1.12: optional full-track caching while playing (off by default). */
+    val smartTrackBuffering = MutableStateFlow(false)
+    /** BitChord v1.12: compact vs large glass clock on the immersive lock screen player. */
+    val lockScreenCompactClock = MutableStateFlow(false)
 
     /**
      * Puts v1.5's backdrop back on the player: four quantised blobs drifting
@@ -847,6 +857,17 @@ object AppSettings {
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true)
         prioritizeSpotifyCanvas.value = prefs.getBoolean(KEY_PRIORITIZE_SPOTIFY_CANVAS, false)
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
+        nowPlayingStyle.value = runCatching {
+            NowPlayingStyle.valueOf(
+                prefs.getString(KEY_NOW_PLAYING_STYLE, null) ?: NowPlayingStyle.LIQUID_GLASS.name,
+            )
+        }.getOrDefault(NowPlayingStyle.LIQUID_GLASS)
+        artworkAnimationIntensity.value = prefs.getFloat(KEY_ARTWORK_ANIMATION_INTENSITY, 1f).coerceIn(0.25f, 1.4f)
+        keepLikedDownloaded.value = prefs.getBoolean(KEY_KEEP_LIKED_DOWNLOADED, false)
+        downloadStorageCapMb.value = prefs.getInt(KEY_DOWNLOAD_STORAGE_CAP_MB, 0).coerceAtLeast(0)
+        pinnedDownloadIds.value = prefs.getStringSet(KEY_PINNED_DOWNLOAD_IDS, emptySet()).orEmpty().toSet()
+        smartTrackBuffering.value = prefs.getBoolean(KEY_SMART_TRACK_BUFFERING, false)
+        lockScreenCompactClock.value = prefs.getBoolean(KEY_LOCK_SCREEN_COMPACT_CLOCK, false)
         legacyMeshGradient.value = prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)
         lastPlayerScreen.value = runCatching {
             LastPlayerScreen.valueOf(
@@ -1397,6 +1418,68 @@ object AppSettings {
     fun setFullBleedArtwork(value: Boolean) {
         fullBleedArtwork.value = value
         prefs.edit().putBoolean(KEY_FULL_BLEED_ARTWORK, value).apply()
+    }
+
+    fun setNowPlayingStyle(value: NowPlayingStyle) {
+        nowPlayingStyle.value = value
+        prefs.edit().putString(KEY_NOW_PLAYING_STYLE, value.name).apply()
+    }
+
+    fun setArtworkAnimationIntensity(value: Float) {
+        val clamped = value.coerceIn(0.25f, 1.4f)
+        artworkAnimationIntensity.value = clamped
+        prefs.edit().putFloat(KEY_ARTWORK_ANIMATION_INTENSITY, clamped).apply()
+    }
+
+    fun setKeepLikedDownloaded(value: Boolean) {
+        keepLikedDownloaded.value = value
+        prefs.edit().putBoolean(KEY_KEEP_LIKED_DOWNLOADED, value).apply()
+    }
+
+    fun setDownloadStorageCapMb(value: Int) {
+        val clamped = value.coerceAtLeast(0)
+        downloadStorageCapMb.value = clamped
+        prefs.edit().putInt(KEY_DOWNLOAD_STORAGE_CAP_MB, clamped).apply()
+    }
+
+    fun togglePinnedDownload(videoId: String) {
+        val next = pinnedDownloadIds.value.toMutableSet().apply {
+            if (!add(videoId)) remove(videoId)
+        }
+        pinnedDownloadIds.value = next
+        prefs.edit().putStringSet(KEY_PINNED_DOWNLOAD_IDS, next).apply()
+    }
+
+    fun setSmartTrackBuffering(value: Boolean) {
+        smartTrackBuffering.value = value
+        prefs.edit().putBoolean(KEY_SMART_TRACK_BUFFERING, value).apply()
+    }
+
+    fun setLockScreenCompactClock(value: Boolean) {
+        lockScreenCompactClock.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_COMPACT_CLOCK, value).apply()
+    }
+
+    fun songLyricsOffsetMs(trackId: String): Int =
+        if (!::prefs.isInitialized || trackId.isBlank()) lyricsOffsetMs.value
+        else if (prefs.contains("$KEY_SONG_LYRICS_OFFSET_PREFIX$trackId")) {
+            prefs.getInt("$KEY_SONG_LYRICS_OFFSET_PREFIX$trackId", 0)
+        } else {
+            lyricsOffsetMs.value
+        }
+
+    fun setSongLyricsOffsetMs(trackId: String, offsetMs: Int) {
+        if (!::prefs.isInitialized || trackId.isBlank()) return
+        prefs.edit().putInt("$KEY_SONG_LYRICS_OFFSET_PREFIX$trackId", offsetMs.coerceIn(-10_000, 10_000)).apply()
+    }
+
+    fun eqProfileForRoute(routeKey: String): String? =
+        if (!::prefs.isInitialized || routeKey.isBlank()) null
+        else prefs.getString("$KEY_EQ_DEVICE_PROFILE_PREFIX$routeKey", null)
+
+    fun saveEqProfileForRoute(routeKey: String, serializedBands: String) {
+        if (!::prefs.isInitialized || routeKey.isBlank()) return
+        prefs.edit().putString("$KEY_EQ_DEVICE_PROFILE_PREFIX$routeKey", serializedBands).apply()
     }
 
     fun setLegacyMeshGradient(value: Boolean) {
@@ -2028,6 +2111,15 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+    private const val KEY_NOW_PLAYING_STYLE = "now_playing_style"
+    private const val KEY_ARTWORK_ANIMATION_INTENSITY = "artwork_animation_intensity"
+    private const val KEY_KEEP_LIKED_DOWNLOADED = "keep_liked_downloaded"
+    private const val KEY_DOWNLOAD_STORAGE_CAP_MB = "download_storage_cap_mb"
+    private const val KEY_PINNED_DOWNLOAD_IDS = "pinned_download_ids"
+    private const val KEY_SONG_LYRICS_OFFSET_PREFIX = "song_lyrics_offset_"
+    private const val KEY_EQ_DEVICE_PROFILE_PREFIX = "eq_device_profile_"
+    private const val KEY_SMART_TRACK_BUFFERING = "smart_track_buffering"
+    private const val KEY_LOCK_SCREEN_COMPACT_CLOCK = "lock_screen_compact_clock"
 }
 
 

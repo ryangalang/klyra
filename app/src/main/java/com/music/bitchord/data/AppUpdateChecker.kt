@@ -61,16 +61,44 @@ object AppUpdateChecker {
     private val _download = MutableStateFlow<DownloadState>(DownloadState.Idle)
     val download = _download.asStateFlow()
 
+    sealed interface CheckStatus {
+        data object Idle : CheckStatus
+        data object Checking : CheckStatus
+        data object UpToDate : CheckStatus
+        data class Available(val version: String) : CheckStatus
+        data class Error(val message: String) : CheckStatus
+    }
+
+    private val _checkStatus = MutableStateFlow<CheckStatus>(CheckStatus.Idle)
+    val checkStatus = _checkStatus.asStateFlow()
+
+    private val _lastCheckedAt = MutableStateFlow<Long?>(null)
+    val lastCheckedAt = _lastCheckedAt.asStateFlow()
+
     /** Set from the UI thread when the user cancels; polled between network reads. */
     @Volatile
     private var downloadCancelled = false
 
-    suspend fun check() = withContext(Dispatchers.IO) {
+    suspend fun check(userInitiated: Boolean = false) = withContext(Dispatchers.IO) {
+        if (_checkStatus.value is CheckStatus.Checking) return@withContext
+        _checkStatus.value = CheckStatus.Checking
         runCatching {
-            val release = KlyraReleases.fetch(Http.client) ?: return@runCatching
-            val asset = KlyraReleases.androidAsset(release, Build.SUPPORTED_ABIS.toList()) ?: return@runCatching
-            if (KlyraReleases.newer(release.version, BuildConfig.VERSION_NAME))
+            val release = KlyraReleases.fetch(Http.client)
+            _lastCheckedAt.value = System.currentTimeMillis()
+            if (release == null) {
+                _checkStatus.value = CheckStatus.UpToDate
+                return@runCatching
+            }
+            val asset = KlyraReleases.androidAsset(release, Build.SUPPORTED_ABIS.toList())
+            if (asset != null && KlyraReleases.newer(release.version, BuildConfig.VERSION_NAME)) {
                 _available.value = UpdateInfo(release.version, KlyraReleases.PAGE, asset.url, release.notes, asset)
+                _checkStatus.value = CheckStatus.Available(release.version)
+            } else {
+                _checkStatus.value = CheckStatus.UpToDate
+            }
+        }.onFailure { err ->
+            val msg = err.message?.takeIf { it.isNotBlank() } ?: "Could not check for updates."
+            _checkStatus.value = if (userInitiated) CheckStatus.Error(msg) else CheckStatus.Idle
         }
     }
 
@@ -144,6 +172,10 @@ object AppUpdateChecker {
      * the user is sent to that one switch first and taps Install again after.
      */
     fun installApk(context: Context, file: File) {
+        if (!file.exists()) {
+            _download.value = DownloadState.Failed("Update file is missing. Please download again.")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
@@ -155,16 +187,19 @@ object AppUpdateChecker {
             return
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        context.startActivity(
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            @Suppress("DEPRECATION")
             Intent(Intent.ACTION_INSTALL_PACKAGE)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
                 .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                .addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_ACTIVITY_NEW_TASK,
-                ),
-        )
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 
 }

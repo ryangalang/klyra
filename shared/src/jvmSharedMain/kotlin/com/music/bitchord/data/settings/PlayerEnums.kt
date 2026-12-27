@@ -33,3 +33,25 @@ enum class LastPlayerScreen {
     LYRICS,
     QUEUE,
 }
+
+/**
+ * User-selectable Now Playing artwork presentation style.
+ * [LIQUID_GLASS] is always the default experience for new and existing installs.
+ */
+enum class NowPlayingStyle(
+    val label: String,
+    val description: String,
+) {
+    LIQUID_GLASS(
+        label = "Default — Liquid Glass",
+        description = "Original Klyra frosted-glass sleeve and motion backdrop.",
+    ),
+    VINYL_TURNTABLE(
+        label = "Vinyl Turntable",
+        description = "Spinning vinyl record, sleeve, center label and tracking tonearm.",
+    ),
+    CASSETTE_PLAYER(
+        label = "Cassette Player",
+        description = "Translucent cassette deck with spinning reels and moving tape.",
+    ),
+}

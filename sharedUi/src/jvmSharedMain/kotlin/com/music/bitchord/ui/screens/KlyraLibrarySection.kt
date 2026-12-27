@@ -8,6 +8,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.klyra.shared.*
+import com.music.bitchord.data.library.LibraryTrackMeta
+import com.music.bitchord.data.library.SearchFilterCriteria
+import com.music.bitchord.data.library.SmartPlaylistEvaluator
+import com.music.bitchord.data.library.SmartPlaylistKind
 import com.music.bitchord.data.model.ShelfItem
 import java.util.UUID
 
@@ -15,14 +19,62 @@ import java.util.UUID
 fun KlyraLibrarySection(onPlay: (ShelfItem) -> Unit, onDownload: ((List<com.music.bitchord.data.model.Song>, String, String) -> Unit)? = null) {
     val state by KlyraAccount.state.collectAsState()
     val tracks = remember(state.records) { state.records.filter { it.kind == "track" }.mapNotNull { runCatching { JsonCodec.decodeFromString<Track>(it.payload) }.getOrNull() }.associateBy { it.id } }
-    val favorites = state.records.filter { it.kind == "like" }.mapNotNull { tracks[it.payload] }
-    val playlists = state.records.filter { it.kind == "playlist" }.mapNotNull { runCatching { JsonCodec.decodeFromString<Playlist>(it.payload) }.getOrNull() }
+    val favorites = remember(state.records, tracks) {
+        state.records.filter { it.kind == "like" }.mapNotNull { tracks[it.payload] }
+    }
+    val playlists = remember(state.records) {
+        state.records.filter { it.kind == "playlist" }.mapNotNull { runCatching { JsonCodec.decodeFromString<Playlist>(it.payload) }.getOrNull() }
+    }
     var create by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf<String?>(null) }
     var rename by remember { mutableStateOf<Playlist?>(null) }
     var remove by remember { mutableStateOf<Playlist?>(null) }
     var newName by remember { mutableStateOf("") }
+    var selectedSmart by remember { mutableStateOf<SmartPlaylistKind?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showDuplicates by remember { mutableStateOf(false) }
+
+    val trackMetas = remember(state.records, tracks, favorites) {
+        val favIds = favorites.map { it.id }.toSet()
+        val playCounts = mutableMapOf<String, Int>()
+        val monthMs = mutableMapOf<String, Long>()
+        state.records.filter { it.kind == "event" }.forEach { rec ->
+            runCatching { JsonCodec.decodeFromString<ListeningEvent>(rec.payload) }.getOrNull()?.let { ev ->
+                playCounts[ev.track.id] = (playCounts[ev.track.id] ?: 0) + 1
+                monthMs[ev.track.id] = (monthMs[ev.track.id] ?: 0L) + ev.listenedMs
+            }
+        }
+        tracks.values.map { t ->
+            LibraryTrackMeta(
+                id = t.id,
+                title = t.title,
+                artist = t.artist,
+                album = t.album,
+                genre = t.genre,
+                durationMs = t.durationMs,
+                playCount = playCounts[t.id] ?: 0,
+                monthPlayMs = monthMs[t.id] ?: 0L,
+                liked = t.id in favIds,
+                downloaded = t.source == Source.LOCAL,
+                lossless = t.source == Source.LOCAL && t.uri?.let { u -> u.endsWith(".flac", true) || u.endsWith(".wav", true) || u.endsWith(".alac", true) } == true,
+                source = t.source.name.lowercase(),
+            )
+        }
+    }
+    val smartResults = remember(selectedSmart, trackMetas) {
+        selectedSmart?.let { SmartPlaylistEvaluator.evaluate(it, trackMetas) }.orEmpty()
+    }
+    val duplicateGroups = remember(showDuplicates, trackMetas) {
+        if (showDuplicates) SmartPlaylistEvaluator.findDuplicates(trackMetas) else emptyList()
+    }
+    val filteredFavorites = remember(favorites, searchQuery, trackMetas) {
+        if (searchQuery.isBlank()) favorites
+        else {
+            val ids = SmartPlaylistEvaluator.filter(trackMetas, SearchFilterCriteria(query = searchQuery)).map { it.id }.toSet()
+            favorites.filter { it.id in ids }
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Your Klyra library", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -33,6 +85,67 @@ fun KlyraLibrarySection(onPlay: (ShelfItem) -> Unit, onDownload: ((List<com.musi
             Button({ KlyraAccount.savePlaylist(Playlist(UUID.randomUUID().toString(), title.trim()), emptyList()); title = ""; create = false }, enabled = title.isNotBlank() && !state.busy) { Text("Create playlist") }
         }
         Text(if (state.email == null) "Saved on this device. Sign in in Settings to sync." else "Your account library · ${state.email}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text("Filter library songs, artists, or albums") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Smart playlists",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(top = 10.dp),
+            )
+            TextButton({ showDuplicates = !showDuplicates }) {
+                Text(if (showDuplicates) "Hide duplicates" else "Find duplicates")
+            }
+        }
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SmartPlaylistKind.entries.size) { index ->
+                val kind = SmartPlaylistKind.entries[index]
+                FilterChip(
+                    selected = selectedSmart == kind,
+                    onClick = { selectedSmart = if (selectedSmart == kind) null else kind },
+                    label = { Text(kind.label) },
+                )
+            }
+        }
+        if (selectedSmart != null) {
+            Text(
+                "${selectedSmart!!.label} · ${smartResults.size} songs",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (smartResults.isEmpty()) {
+                Text("No songs match this smart playlist yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                smartResults.take(25).forEach { meta ->
+                    tracks[meta.id]?.let { track ->
+                        KlyraTrackRow(track, onPlay) {
+                            if (meta.playCount > 0) {
+                                Text("${meta.playCount} plays", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showDuplicates) {
+            if (duplicateGroups.isEmpty()) {
+                Text("No duplicate tracks detected in your Klyra library.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("${duplicateGroups.size} duplicate group(s) found", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                duplicateGroups.forEach { group ->
+                    Text("${group.reason}: ${group.tracks.joinToString { it.title }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         playlists.forEach { playlist ->
             TextButton({ opened = if (opened == playlist.id) null else playlist.id }) { Text("${playlist.name} · ${playlist.trackIds.size} songs") }
             if (opened == playlist.id) {
@@ -65,8 +178,8 @@ fun KlyraLibrarySection(onPlay: (ShelfItem) -> Unit, onDownload: ((List<com.musi
             }
         }
         Text("Favorites", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        if (favorites.isEmpty()) Text("Tap the heart in Now Playing to keep a song here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        favorites.forEach { track ->
+        if (filteredFavorites.isEmpty()) Text(if (searchQuery.isBlank()) "Tap the heart in Now Playing to keep a song here." else "No favorites match \"$searchQuery\".", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        filteredFavorites.forEach { track ->
             var menu by remember(track.id) { mutableStateOf(false) }
             KlyraTrackRow(track, onPlay) {
                 Box {

@@ -9,5 +9,8 @@ fun Song.klyraTrack(): Track = Track(
     streamable = true,
 )
 
-fun KlyraAccountState.likes(song: Song): Boolean = records.any { it.kind == "like" && it.payload == song.klyraTrack().id }
+fun KlyraAccountState.likes(song: Song): Boolean {
+    val id = if (song.localUri != null) song.videoId else "youtube:${song.videoId}"
+    return records.any { it.kind == "like" && it.payload == id }
+}
 fun toggleKlyraFavorite(song: Song) = KlyraAccount.saveTrack(song.klyraTrack(), !KlyraAccount.state.value.likes(song))

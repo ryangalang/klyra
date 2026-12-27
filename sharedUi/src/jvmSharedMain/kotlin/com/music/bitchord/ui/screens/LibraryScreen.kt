@@ -31,13 +31,27 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -120,6 +134,34 @@ fun LibraryScreen(
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
+    var libraryQuery by rememberSaveable { mutableStateOf("") }
+    var libraryFilter by rememberSaveable { mutableStateOf("All") }
+    var gridMode by rememberSaveable { mutableStateOf(true) }
+    val successShelves = (state as? UiState.Success)?.data?.shelves.orEmpty()
+    val totalCount = remember(successShelves) { successShelves.sumOf { it.items.size } }
+    val visibleShelves = remember(successShelves, libraryQuery, libraryFilter, pinnedPlaylists) {
+        val q = libraryQuery.trim().lowercase()
+        successShelves.mapNotNull { shelf ->
+            val matchesChip = when (libraryFilter) {
+                "Playlists" -> shelf.title.equals(PLAYLISTS, true)
+                "Albums" -> shelf.title.contains("Album", true)
+                "Artists" -> shelf.title.contains("Artist", true)
+                "Pinned" -> shelf.title.equals(PLAYLISTS, true)
+                else -> true
+            }
+            if (!matchesChip) return@mapNotNull null
+            val items = shelf.items.filter { item ->
+                val matchesPinned = libraryFilter != "Pinned" || (item.browseId != null && item.browseId in pinnedPlaylists)
+                val matchesText = q.isEmpty() ||
+                    item.title.lowercase().contains(q) ||
+                    item.subtitle.lowercase().contains(q)
+                matchesPinned && matchesText
+            }
+            if (items.isEmpty() && (q.isNotEmpty() || libraryFilter == "Pinned")) null
+            else shelf.copy(items = items)
+        }
+    }
+    val visibleCount = remember(visibleShelves) { visibleShelves.sumOf { it.items.size } }
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
@@ -188,8 +230,60 @@ fun LibraryScreen(
                     // is exactly the account most in need of the button that
                     // makes one — so the row is drawn either way, empty but
                     // for the tile that creates the first playlist.
-                    val shelves = state.data.shelves
-                    if (shelves.none { it.title == PLAYLISTS }) {
+                    item(key = "library-controls") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = libraryQuery,
+                                onValueChange = { libraryQuery = it },
+                                placeholder = { Text("Search playlists, albums, artists") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (libraryQuery.isNotEmpty()) {
+                                        IconButton(onClick = { libraryQuery = "" }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                LazyRow(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(listOf("All", "Playlists", "Albums", "Artists", "Pinned"), key = { it }) { chip ->
+                                        FilterChip(
+                                            selected = libraryFilter == chip,
+                                            onClick = { libraryFilter = chip },
+                                            shape = CircleShape,
+                                            label = { Text(chip, maxLines = 1) },
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (visibleCount == totalCount) "$totalCount" else "$visibleCount/$totalCount",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                )
+                                IconButton(onClick = { gridMode = !gridMode }) {
+                                    Icon(
+                                        imageVector = if (gridMode) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                                        contentDescription = if (gridMode) "Switch to list view" else "Switch to grid view",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (visibleShelves.none { it.title == PLAYLISTS } && libraryQuery.isBlank() && libraryFilter in setOf("All", "Playlists")) {
                         item(key = "shelf:$PLAYLISTS") {
                             val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
                             PlaylistShelf(
@@ -202,7 +296,7 @@ fun LibraryScreen(
                             )
                         }
                     }
-                    shelves.forEach { shelf ->
+                    visibleShelves.forEach { shelf ->
                         item(key = "shelf:${shelf.title}") {
                             if (shelf.title == PLAYLISTS) {
                                 val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
@@ -215,6 +309,27 @@ fun LibraryScreen(
                                     onShowAll = { onShowAll(pinnedFirst) },
                                     pinnedPlaylists = pinnedPlaylists,
                                 )
+                            } else if (!gridMode) {
+                                Column(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 6.dp)) {
+                                    Text(shelf.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                                    shelf.items.forEach { item ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onShelfItemClick(item) }
+                                                .padding(vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(item.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                if (item.subtitle.isNotBlank()) {
+                                                    Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                            Icon(BitChordIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
                             } else {
                                 LibraryGridShelf(
                                     shelf = shelf,

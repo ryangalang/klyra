@@ -146,10 +146,11 @@ object TrackLog {
      * history that matters.
      */
     private fun record(level: Char, message: String, about: String?) {
-        val text = if (message.length > MAX_LINE_CHARS) {
-            message.take(MAX_LINE_CHARS) + "…(${message.length - MAX_LINE_CHARS} more)"
+        val sanitized = redactSecrets(message)
+        val text = if (sanitized.length > MAX_LINE_CHARS) {
+            sanitized.take(MAX_LINE_CHARS) + "…(${sanitized.length - MAX_LINE_CHARS} more)"
         } else {
-            message
+            sanitized
         }
         synchronized(lines) {
             lines.addLast(Line(System.currentTimeMillis(), level, text, about))
@@ -229,7 +230,7 @@ object TrackLog {
         count: Int,
         elsewhere: Int,
     ) = buildString {
-        appendLine("BitChord log — ${song.title} — ${song.artist}")
+        appendLine("Klyra log — ${song.title} — ${song.artist}")
         appendLine("id=${song.videoId} duration=${song.durationText ?: "?"} album=${song.albumName ?: "?"}")
         appendLine("playing: ${stats.describe()}")
         sourcesLine()?.let(::appendLine)
@@ -281,4 +282,17 @@ object TrackLog {
     private const val MAX_LINE_CHARS = 2_000
 
     private const val MAX_REMEMBERED = 32
+
+    private val REDACT_HEADERS = Regex(
+        """(?i)(authorization|cookie|set-cookie|x-goog-visitor-id|sapisid|apikey|api_key|api_sig|sk|session_key)\s*[:=]\s*[^\s;,&"']+""",
+    )
+    private val REDACT_BEARER = Regex("""(?i)\b(bearer|token)\s+[A-Za-z0-9._~+/=-]{8,}""")
+    private val REDACT_QUERY_SECRETS = Regex(
+        """(?i)([?&](?:token|access_token|refresh_token|api_key|apikey|api_sig|sk|key|signature|sig|auth)=)[^&\s"']+""",
+    )
+
+    internal fun redactSecrets(input: String): String = input
+        .replace(REDACT_BEARER) { "${it.groupValues[1]} [REDACTED]" }
+        .replace(REDACT_HEADERS) { "${it.groupValues[1]}=[REDACTED]" }
+        .replace(REDACT_QUERY_SECRETS) { "${it.groupValues[1]}[REDACTED]" }
 }

@@ -25,9 +25,65 @@ import kotlin.math.abs
 object LrcLib {
 
     private const val BASE = "https://lrclib.net/api"
-    private const val AGENT = "BitChord (https://github.com/bitchord)"
+    private const val AGENT = "Klyra (https://github.com/kushagrasinghx/BitChord)"
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** A selectable result returned by LRCLIB manual search. */
+    data class SearchCandidate(
+        val trackName: String,
+        val artistName: String,
+        val albumName: String?,
+        val durationSeconds: Int,
+        val syncedLyrics: String?,
+        val plainLyrics: String?,
+        val instrumental: Boolean,
+    ) {
+        val hasSynced: Boolean get() = !syncedLyrics.isNullOrBlank()
+    }
+
+    /** Runs a manual search against LRCLIB and returns ranked candidates for user selection. */
+    suspend fun searchCandidates(title: String, artist: String = ""): List<SearchCandidate> =
+        withContext(Dispatchers.IO) {
+            val url = "$BASE/search".toHttpUrl().newBuilder()
+                .apply {
+                    if (title.isNotBlank()) addQueryParameter("track_name", title.trim())
+                    if (artist.isNotBlank()) addQueryParameter("artist_name", artist.trim())
+                }
+                .build()
+            val body = runCatching { get(url.toString()) }.getOrNull() ?: return@withContext emptyList()
+            val hits = runCatching { json.parseToJsonElement(body) as? JsonArray }.getOrNull() ?: return@withContext emptyList()
+            hits.mapNotNull { it as? JsonObject }.mapNotNull { obj ->
+                val name = obj["trackName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val art = obj["artistName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (name.isEmpty() && art.isEmpty()) return@mapNotNull null
+                val synced = obj["syncedLyrics"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                val plain = obj["plainLyrics"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                val instrumental = obj["instrumental"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+                if (synced == null && plain == null && !instrumental) return@mapNotNull null
+                SearchCandidate(
+                    trackName = name,
+                    artistName = art,
+                    albumName = obj["albumName"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                    durationSeconds = (obj["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0).toInt(),
+                    syncedLyrics = synced,
+                    plainLyrics = plain,
+                    instrumental = instrumental,
+                )
+            }
+        }
+
+    /** Parses either synced LRC or plain unsynced text into [LyricLine]s. */
+    fun parsePlainOrSynced(synced: String?, plain: String?): List<LyricLine> {
+        if (!synced.isNullOrBlank()) {
+            val parsed = parseLrc(synced)
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return plain?.lineSequence()?.mapNotNull { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) null else LyricLine(timeMs = 0L, text = trimmed)
+        }?.toList().orEmpty()
+    }
 
     /** Synced lyrics for a track, or null when nothing usable is published. */
     suspend fun lyrics(title: String, artist: String, durationMs: Long): List<LyricLine>? =
@@ -89,8 +145,32 @@ object LrcLib {
      * with nothing after it closes the final line, so it always survives.
      */
     fun parseLrc(lrc: String): List<LyricLine> {
-        val all = lrc.lineSequence().mapNotNull { line ->
-            val match = STAMP.find(line) ?: return@mapNotNull null
+        val rawParsed = mutableListOf<LyricLine>()
+        for (line in lrc.lineSequence()) {
+            val trimmed = line.trim()
+            // Standalone `[bg:...]` background-vocal continuation line attaches to the previous lead line.
+            val bgMatch = BG_LINE.matchEntire(trimmed)
+            if (bgMatch != null && rawParsed.isNotEmpty()) {
+                val bgBody = bgMatch.groupValues[1].trim()
+                val bgStamp = STAMP.find(bgBody)
+                val bgTimeMs = bgStamp?.let(::msOf) ?: rawParsed.last().timeMs
+                val bgTextClean = bgBody.replace(STAMP, "").trim()
+                val (bgNoAlign, bgAlign) = stripAlignmentMarker(bgTextClean)
+                val bgText = bgNoAlign.replace(WORD_STAMP, "").trim()
+                if (bgText.isNotEmpty()) {
+                    val prev = rawParsed.last()
+                    rawParsed[rawParsed.lastIndex] = prev.copy(
+                        background = LyricLine(
+                            timeMs = bgTimeMs,
+                            text = bgText,
+                            words = parseWordRuns(bgNoAlign),
+                            alignment = bgAlign,
+                        ),
+                    )
+                }
+                continue
+            }
+            val match = STAMP.find(trimmed) ?: continue
             val (minutes, seconds, fraction) = match.destructured
             // Two digits mean centiseconds, three mean milliseconds.
             val fractionMs = when (fraction.length) {
@@ -98,20 +178,34 @@ object LrcLib {
                 3 -> fraction.toLong()
                 else -> 0L
             }
-            val body = line.substring(match.range.last + 1)
+            val body = trimmed.substring(match.range.last + 1)
             // Detect the RTL marker that was written by [toEnhancedLrc].
             val (text, alignment) = stripAlignmentMarker(body)
-            LyricLine(
-                timeMs = minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs,
+            val lineMs = minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs
+            // Also support inline `[bg:...]` marker at the end of a timestamped line.
+            val inlineBg = INLINE_BG.find(text)
+            val leadSource = if (inlineBg != null) text.substring(0, inlineBg.range.first).trimEnd() else text
+            val inlineBgObj = inlineBg?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { rawBg ->
+                LyricLine(
+                    timeMs = lineMs,
+                    text = rawBg.replace(WORD_STAMP, "").trim(),
+                    words = parseWordRuns(rawBg),
+                    alignment = alignment,
+                )
+            }
+            rawParsed += LyricLine(
+                timeMs = lineMs,
                 // Stripped rather than rebuilt from the runs below: the spacing
                 // and punctuation between two words belong to the line, and
                 // re-joining the words with single spaces would quietly rewrite
                 // a line that never had them.
-                text = text.replace(WORD_STAMP, "").trim(),
-                words = parseWordRuns(text),
+                text = leadSource.replace(WORD_STAMP, "").trim(),
+                words = parseWordRuns(leadSource),
+                background = inlineBgObj,
                 alignment = alignment,
             )
-        }.sortedBy { it.timeMs }.toList()
+        }
+        val all = rawParsed.sortedBy { it.timeMs }
 
         val kept = all.filterIndexed { index, line ->
             if (!line.isGap) return@filterIndexed true
@@ -199,10 +293,12 @@ object LrcLib {
         return minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs
     }
 
-    private val STAMP = Regex("""\[(\d{1,2}):(\d{2})[.:](\d{2,3})]""")
+    private val STAMP = Regex("""\[(\d{1,3}):(\d{2})[.:](\d{2,3})]""")
     private val WORD_STAMP = Regex("""<(\d{1,3}):(\d{2})[.:](\d{2,3})>""")
+    private val BG_LINE = Regex("""^\[bg:(.*)]$""", RegexOption.IGNORE_CASE)
+    private val INLINE_BG = Regex("""\[bg:([^\]]*)]""", RegexOption.IGNORE_CASE)
     private val NOISE = Regex(
-        """\((?:from|feat\.?|official|lyrical|video|audio|remix)[^)]*\)|\[[^]]*]|""" +
+        """\((?:from|feat\.?|official|lyrical|video|audio)[^)]*\)|\[(?!bg:)[^]]*]|""" +
             """\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b""",
         RegexOption.IGNORE_CASE,
     )

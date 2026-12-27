@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$ReleaseDirectory,
-    [string]$Version = '1.8-klyra.7',
+    [string]$Version = '1.8-klyra.10',
     [switch]$Publish
 )
 $ErrorActionPreference = 'Stop'

@@ -763,6 +763,8 @@ fun NowPlayingScreen(
     var showCast by remember { mutableStateOf(false) }
     var showAudioOutput by remember { mutableStateOf(false) }
     var showLyricsProviders by remember { mutableStateOf(false) }
+    var showManualLyricsSearch by remember { mutableStateOf(false) }
+    var manualLyricsOverride by remember(song.videoId) { mutableStateOf<List<com.music.bitchord.data.lyrics.LyricLine>?>(null) }
     // Gated on the Bluetooth permission the first time — see [rememberOutputPicker].
     val openAudioOutput = rememberOutputPicker { showAudioOutput = true }
     // Listening in a party whose host has taken the controls: the transport
@@ -777,6 +779,10 @@ fun NowPlayingScreen(
 
     val syncedLyricsEnabled by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val nowPlayingStyle by PlayerSettings.nowPlayingStyle.collectAsStateWithLifecycle()
+    val artworkAnimationIntensity by PlayerSettings.artworkAnimationIntensity.collectAsStateWithLifecycle()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val isForeground = com.music.bitchord.ui.rememberIsForeground()
     // A lambda, not a value: read by the lyric strip and panel in scopes of
     // their own, so a tick recomposes them and not the player around them.
     val lyricsPlayhead = rememberLyricPlayhead(position)
@@ -939,9 +945,9 @@ fun NowPlayingScreen(
     val lyricsLoadingText = remember(song.videoId) { lyricsLoadingLines.random() }
     val lyricsTranslation = rememberLyricsTranslation(
         trackId = song.videoId,
-        lyrics = lyrics,
+        lyrics = manualLyricsOverride ?: lyrics,
         lyricsSource = lyricsSource,
-        lyricsUnavailable = lyricsUnavailable,
+        lyricsUnavailable = if (manualLyricsOverride != null) false else lyricsUnavailable,
         loadingText = lyricsLoadingText,
         haptics = haptics,
     )
@@ -1522,8 +1528,23 @@ fun NowPlayingScreen(
                 hazeState = playerHaze,
                 currentSource = lyricsSource,
                 states = lyricsProviderStates,
-                onSelect = onSelectLyricsProvider,
+                onSelect = {
+                    manualLyricsOverride = null
+                    onSelectLyricsProvider(it)
+                },
                 onDismiss = { showLyricsProviders = false },
+                onOpenManualSearch = { showManualLyricsSearch = true },
+            )
+        }
+        if (showManualLyricsSearch) {
+            ManualLyricsSheet(
+                initialTitle = song.title,
+                initialArtist = song.artist,
+                onSelectLyrics = { lines, _ ->
+                    manualLyricsOverride = lines
+                    PlayerPlatform.host.showMessage("Applied manual lyrics (${lines.size} lines)")
+                },
+                onDismiss = { showManualLyricsSearch = false },
             )
         }
         if (showAudioPipeline) {
@@ -3071,6 +3092,57 @@ fun NowPlayingScreen(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // Optional Vinyl Turntable / Cassette Player artwork styles.
+                    // Default (LIQUID_GLASS) leaves Klyra's existing sleeve & glass UI untouched.
+                    if (nowPlayingStyle != com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS) {
+                        WhileShown({ !collapsePastHalf && !lyricsOpen && !queueOpen }) {
+                            val progressFraction = if (durationMs > 0L) {
+                                (position.positionMs / durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            val styleModifier = Modifier
+                                .fillMaxSize()
+                                .clip(TileShape)
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .graphicsLayer {
+                                    alpha = (1f - p() * 2.2f).coerceIn(0f, 1f)
+                                }
+                                .padding(10.dp)
+                            when (nowPlayingStyle) {
+                                com.music.bitchord.data.settings.NowPlayingStyle.VINYL_TURNTABLE -> {
+                                    VinylTurntableArtwork(
+                                        trackKey = song.videoId,
+                                        artworkModel = art.request,
+                                        isPlaying = isPlaying,
+                                        progress = progressFraction,
+                                        darkTheme = true,
+                                        reducedMotion = reduceAnimation,
+                                        isForeground = isForeground,
+                                        animationIntensity = artworkAnimationIntensity,
+                                        modifier = styleModifier,
+                                    )
+                                }
+                                com.music.bitchord.data.settings.NowPlayingStyle.CASSETTE_PLAYER -> {
+                                    CassettePlayerArtwork(
+                                        trackKey = song.videoId,
+                                        title = song.title,
+                                        artist = song.artist,
+                                        artworkModel = art.request,
+                                        isPlaying = isPlaying,
+                                        progress = progressFraction,
+                                        darkTheme = true,
+                                        reducedMotion = reduceAnimation,
+                                        isForeground = isForeground,
+                                        animationIntensity = artworkAnimationIntensity,
+                                        modifier = styleModifier,
+                                    )
+                                }
+                                com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS -> Unit
+                            }
+                        }
+                    }
+
                     // Measured stats stay on the sleeve's bottom centre. They
                     // fade away with Spotify's lower control deck rather than
                     // following the compact credits to the bottom edge.

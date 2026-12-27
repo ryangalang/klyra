@@ -1,8 +1,9 @@
-# Klyra 1.8-klyra.7 release
+# Klyra 1.8-klyra.8 release
 
-Android version code 30; Windows native version 1.8.32. Existing application ID,
+Android version code 31; Windows native version 1.8.33. Existing application ID,
 Android signing certificate, Windows upgrade UUID and account storage paths are retained.
-One manual install of this version is needed for users of earlier builds with no update feed.
+Users on 1.8-klyra.7 can use its in-app updater. Earlier builds without the update
+feed need one manual install over the existing app.
 
 The app checks https://api.github.com/repos/ryangalang/klyra/releases/latest at launch
 and every six hours while the process is running. Only published, non-prerelease Klyra
@@ -15,7 +16,7 @@ Windows Setup may show publisher/security prompts; no silent installation is pro
 
 Build with JDK 21:
 ```powershell
-.\gradlew.bat :shared:jvmTest :app:assembleDevPreview :desktopApp:createDistributable :desktopApp:packageExe '-Pbitchord.version=1.8-klyra.7' '-Pklyra.packageOutput=compose/release32'
+.\gradlew.bat :shared:jvmTest :app:assembleDevPreview :desktopApp:createDistributable :desktopApp:packageExe '-Pbitchord.version=1.8-klyra.8' '-Pklyra.packageOutput=compose/release33'
 ```
 Keep the current Android keystore backed up securely; never commit it. Future releases
 must increase BOTH the relevant Android versionCode and desktop native package version.

@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.data.settings.NowPlayingStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,6 +19,14 @@ internal object DesktopAppearanceSettings {
     private val _reduceDynamicBlur = flag(KEY_REDUCE_DYNAMIC_BLUR, false)
     private val _liquidGlass = flag(KEY_LIQUID_GLASS, false)
     private val _hideVolumeBar = flag(KEY_HIDE_VOLUME_BAR, false)
+    private val _nowPlayingStyle = MutableStateFlow(
+        runCatching {
+            NowPlayingStyle.valueOf(DesktopPersistence().string(KEY_NOW_PLAYING_STYLE, NowPlayingStyle.LIQUID_GLASS.name))
+        }.getOrDefault(NowPlayingStyle.LIQUID_GLASS),
+    )
+    private val _artworkAnimationIntensity = MutableStateFlow(
+        (DesktopPersistence().string(KEY_ARTWORK_ANIMATION_INTENSITY, "1.0").toFloatOrNull() ?: 1f).coerceIn(0.25f, 1.4f),
+    )
 
     /** Freezes the main player's gradient instead of drifting. */
     val reduceAnimation: StateFlow<Boolean> = _reduceAnimation
@@ -31,6 +40,12 @@ internal object DesktopAppearanceSettings {
     /** Removes the volume slider from the main player. */
     val hideVolumeBar: StateFlow<Boolean> = _hideVolumeBar
 
+    /** Default Liquid Glass or optional Vinyl Turntable / Cassette Player artwork style. */
+    val nowPlayingStyle: StateFlow<NowPlayingStyle> = _nowPlayingStyle
+
+    /** Animation speed multiplier for Vinyl & Cassette artwork modes. */
+    val artworkAnimationIntensity: StateFlow<Float> = _artworkAnimationIntensity
+
     /** Whether the lyrics pane carries its own log console. */
 
     fun setReduceAnimation(value: Boolean) = write(KEY_REDUCE_ANIMATION, value, _reduceAnimation)
@@ -40,6 +55,17 @@ internal object DesktopAppearanceSettings {
     fun setLiquidGlass(value: Boolean) = write(KEY_LIQUID_GLASS, value, _liquidGlass)
 
     fun setHideVolumeBar(value: Boolean) = write(KEY_HIDE_VOLUME_BAR, value, _hideVolumeBar)
+
+    fun setNowPlayingStyle(value: NowPlayingStyle) {
+        DesktopPersistence().saveString(KEY_NOW_PLAYING_STYLE, value.name)
+        _nowPlayingStyle.value = value
+    }
+
+    fun setArtworkAnimationIntensity(value: Float) {
+        val clamped = value.coerceIn(0.25f, 1.4f)
+        DesktopPersistence().saveString(KEY_ARTWORK_ANIMATION_INTENSITY, clamped.toString())
+        _artworkAnimationIntensity.value = clamped
+    }
 
 
     private fun write(key: String, value: Boolean, into: MutableStateFlow<Boolean>) {
@@ -51,4 +77,6 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_REDUCE_DYNAMIC_BLUR = "reduce_dynamic_blur"
     internal const val KEY_LIQUID_GLASS = "liquid_glass"
     internal const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
+    internal const val KEY_NOW_PLAYING_STYLE = "now_playing_style"
+    internal const val KEY_ARTWORK_ANIMATION_INTENSITY = "artwork_animation_intensity"
 }

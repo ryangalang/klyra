@@ -204,4 +204,21 @@ object KlyraAccount {
         save()
         if (cloud?.session != null) syncNow() else "Playlist saved on this device. Sign in to sync."
     }
+
+    /** Queues this device's monthly Replay stats for conflict-safe additive cloud sync. */
+    fun saveMonthlyStats(stats: ReplayStatsSync.MonthStatsRecord) = action {
+        val current = library.records.associateBy { it.id }.toMutableMap()
+        val id = ReplayStatsSync.recordId(stats.yearMonth, stats.deviceId)
+        val record = ReplayStatsSync.toCloudRecord(stats, current[id]?.revision ?: 0L)
+        current[id] = record
+        library = Library(current.values.toList(), library.pending + id)
+        save()
+        if (cloud?.session != null) syncNow() else "Replay stats saved on this device."
+    }
+
+    /** Merges all synced Android & Windows monthly Replay buckets into unified totals. */
+    fun unifiedReplayStats(): Map<String, ReplayStatsSync.MonthStatsRecord> {
+        val decoded = library.records.mapNotNull(ReplayStatsSync::decode)
+        return ReplayStatsSync.mergeByMonth(decoded)
+    }
 }

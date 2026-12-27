@@ -31,6 +31,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -191,6 +192,8 @@ fun SettingsScreen(
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
+    val smartTrackBuffering by AppSettings.smartTrackBuffering.collectAsStateWithLifecycle()
+    val lockScreenCompactClock by AppSettings.lockScreenCompactClock.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     // A property of the hardware, so it is read once rather than remembered
     // against a key that can never change — see [DeviceCodecs.playsDolbyAtmos],
@@ -206,6 +209,9 @@ fun SettingsScreen(
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val fullBleedArtwork by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
+    val nowPlayingStyle by AppSettings.nowPlayingStyle.collectAsStateWithLifecycle()
+    val artworkAnimationIntensity by AppSettings.artworkAnimationIntensity.collectAsStateWithLifecycle()
+    var showNowPlayingStylePicker by remember { mutableStateOf(false) }
     val legacyMeshGradient by AppSettings.legacyMeshGradient.collectAsStateWithLifecycle()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
@@ -223,6 +229,8 @@ fun SettingsScreen(
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
+    val keepLikedDownloaded by AppSettings.keepLikedDownloaded.collectAsStateWithLifecycle()
+    val downloadStorageCapMb by AppSettings.downloadStorageCapMb.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
@@ -534,6 +542,31 @@ fun SettingsScreen(
                     subtitle = "Music/${com.music.bitchord.download.DownloadStore.FOLDER}".takeIf { exportDownloads },
                 )
             }
+            row("Keep liked songs downloaded", "offline", "auto download", "liked", divided = false) {
+                SettingsSubRow(
+                    title = "Keep liked songs downloaded",
+                    checked = keepLikedDownloaded,
+                    onCheckedChange = AppSettings::setKeepLikedDownloaded,
+                    subtitle = if (keepLikedDownloaded && wifiOnlyDownloads) "Wi-Fi only" else null,
+                )
+            }
+            row("Offline storage cap", "storage", "cleanup", "limit", divided = false) {
+                val capLabel = when (downloadStorageCapMb) {
+                    0 -> "Unlimited"
+                    else -> "${downloadStorageCapMb / 1024} GB"
+                }
+                SettingsRow(
+                    icon = Icons.Rounded.Storage,
+                    title = "Offline storage cap",
+                    subtitle = "Pinned downloads are always protected from cleanup.",
+                    value = capLabel,
+                    onClick = {
+                        val cycle = listOf(0, 1024, 2048, 5120, 10240)
+                        val next = cycle[(cycle.indexOf(downloadStorageCapMb) + 1) % cycle.size]
+                        AppSettings.setDownloadStorageCapMb(next)
+                    },
+                )
+            }
         }
 
         SearchableSettingsGroup(search, header = stringResource(R.string.playback)) {
@@ -666,6 +699,24 @@ fun SettingsScreen(
                 )
             }
             val skipSilenceTitle = stringResource(R.string.skip_silence)
+            row("Smart track buffering", "buffer", "cache", "offline", "network", "drops") {
+                SettingsRow(
+                    icon = Icons.Rounded.Cached,
+                    title = "Smart track buffering",
+                    subtitle = "Cache the full playing track locally to prevent drops and buffering on seeks.",
+                    trailing = {
+                        Switch(
+                            checked = smartTrackBuffering,
+                            onCheckedChange = AppSettings::setSmartTrackBuffering,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                checkedBorderColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        )
+                    },
+                    onClick = { AppSettings.setSmartTrackBuffering(!smartTrackBuffering) },
+                )
+            }
             row(skipSilenceTitle, "silence") {
                 SettingsRow(
                     icon = Icons.AutoMirrored.Rounded.VolumeOff,
@@ -746,8 +797,16 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Rounded.Lock,
                     title = "Immersive lock-screen player",
-                    subtitle = "Open before locking your phone. Large artwork and playback controls; your screen lock stays enabled. Android's normal lock-screen layout depends on your phone.",
+                    subtitle = "Open before locking your phone. Large artwork, glass clock, scrubber and controls; your screen lock stays enabled.",
                     onClick = { context.startActivity(android.content.Intent(context, com.music.bitchord.LockScreenPlayerActivity::class.java)) },
+                )
+            }
+            row("Compact lock-screen clock", "clock", "lock screen", "glass", divided = false) {
+                SettingsSubRow(
+                    title = "Compact lock-screen clock",
+                    checked = lockScreenCompactClock,
+                    onCheckedChange = AppSettings::setLockScreenCompactClock,
+                    subtitle = if (lockScreenCompactClock) "Smaller clock · larger album art" else "Large glass clock",
                 )
             }
 
@@ -850,6 +909,27 @@ fun SettingsScreen(
                         onClick = { AppSettings.setFullBleedArtwork(!fullBleedArtwork) },
                     )
                 }
+            }
+            row("Now Playing style", "vinyl", "cassette", "turntable", "artwork", "liquid glass", "player") {
+                SettingsRow(
+                    icon = Icons.Rounded.Album,
+                    title = "Now Playing style",
+                    subtitle = nowPlayingStyle.label,
+                    onClick = { showNowPlayingStylePicker = true },
+                )
+            }
+            if (showNowPlayingStylePicker) {
+                com.music.bitchord.ui.player.NowPlayingStylePickerSheet(
+                    currentStyle = nowPlayingStyle,
+                    currentIntensity = artworkAnimationIntensity,
+                    darkTheme = androidx.compose.foundation.isSystemInDarkTheme(),
+                    reducedMotion = reduceAnimation,
+                    onApply = { style, intensity ->
+                        AppSettings.setNowPlayingStyle(style)
+                        AppSettings.setArtworkAnimationIntensity(intensity)
+                    },
+                    onDismiss = { showNowPlayingStylePicker = false },
+                )
             }
             val legacyMeshGradientTitle = stringResource(R.string.legacy_mesh_gradient)
             row(legacyMeshGradientTitle, "background", "player") {

@@ -15,13 +15,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.AppUpdateChecker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Product branding stays separate from the retained, offline-readable legal notices. */
@@ -30,11 +34,35 @@ internal fun KlyraAbout(version: String) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
     var showFullLicense by rememberSaveable { mutableStateOf(false) }
+    val checkStatus by AppUpdateChecker.checkStatus.collectAsStateWithLifecycle()
+    val available by AppUpdateChecker.available.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val statusLine = when (val s = checkStatus) {
+        AppUpdateChecker.CheckStatus.Checking -> "Checking for updates…"
+        AppUpdateChecker.CheckStatus.UpToDate -> "You're up to date (v$version)"
+        is AppUpdateChecker.CheckStatus.Available -> "Update available: ${s.version}"
+        is AppUpdateChecker.CheckStatus.Error -> s.message
+        AppUpdateChecker.CheckStatus.Idle -> available?.let { "Update available: ${it.version}" }
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
     ) {
         Text("Klyra $version", style = MaterialTheme.typography.labelSmall)
+        TextButton(
+            enabled = checkStatus !is AppUpdateChecker.CheckStatus.Checking,
+            onClick = { scope.launch { AppUpdateChecker.check(userInitiated = true) } },
+        ) {
+            Text(if (checkStatus is AppUpdateChecker.CheckStatus.Checking) "Checking…" else "Check for updates")
+        }
+        statusLine?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (checkStatus is AppUpdateChecker.CheckStatus.Error) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         TextButton(onClick = { showAbout = true }) { Text("About") }
     }
     if (showAbout) {

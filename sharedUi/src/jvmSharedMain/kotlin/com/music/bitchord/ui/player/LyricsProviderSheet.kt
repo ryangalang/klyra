@@ -58,6 +58,7 @@ internal fun LyricsProviderSheet(
     states: Map<LyricsSource, LyricsProviderState>,
     onSelect: (LyricsSource) -> Unit,
     onDismiss: () -> Unit,
+    onOpenManualSearch: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val savedOrder by PlayerSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
@@ -89,6 +90,34 @@ internal fun LyricsProviderSheet(
                         if (wasFound) onDismiss()
                     },
                 )
+            }
+            if (onOpenManualSearch != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ROW_SHAPE)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable {
+                            onDismiss()
+                            onOpenManualSearch()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = "Manual lyrics search / edit title",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                    )
+                }
             }
         }
     }

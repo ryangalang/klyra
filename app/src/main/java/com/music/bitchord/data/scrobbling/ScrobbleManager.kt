@@ -126,9 +126,18 @@ class ScrobbleManager(
                     album = song.albumName,
                 ).onSuccess {
                     Log.d(TAG, "Scrobbled: ${song.title} by ${song.artist}")
+                    flushPendingLastFm()
                 }.onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable
                     Log.e(TAG, "Failed to scrobble: ${song.title}", throwable)
+                    ScrobbleQueue.enqueue(
+                        target = ScrobbleQueue.Target.LASTFM,
+                        artist = scrobbleArtist,
+                        track = song.title,
+                        album = song.albumName,
+                        durationSeconds = durationSeconds,
+                        timestampSeconds = songStartedAt,
+                    )
                 }
         }
     }
@@ -177,6 +186,20 @@ class ScrobbleManager(
         val minutes = parts[0].toIntOrNull() ?: return 0
         val seconds = parts[1].toIntOrNull() ?: return 0
         return minutes * 60 + seconds
+    }
+
+    fun flushPendingLastFm() {
+        scope.launch {
+            ScrobbleQueue.flush(ScrobbleQueue.Target.LASTFM) { pending ->
+                LastFM.scrobble(
+                    artist = pending.artist,
+                    track = pending.track,
+                    duration = pending.durationSeconds,
+                    timestamp = pending.timestampSeconds,
+                    album = pending.album,
+                ).isSuccess
+            }
+        }
     }
 
     private fun String.forScrobble(): String = if (usePrimaryArtistOnly) primaryArtist() else this

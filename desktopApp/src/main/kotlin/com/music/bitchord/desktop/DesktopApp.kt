@@ -1685,7 +1685,8 @@ fun BitChordDesktopApp() {
             }
         }
     }
-    val playback by playbackEngine.state.collectAsState()
+    val windowPlayback = remember(playbackEngine) { playbackEngine.state.windowPlaybackState() }
+    val playback by windowPlayback.collectAsState(initial = playbackEngine.state.value)
 
     // The shared player reads the playhead off this one object, and only where it
     // draws it — see PlaybackPosition — so a tick never recomposes the player.
@@ -1785,7 +1786,7 @@ fun BitChordDesktopApp() {
         playbackSpeed,
     ) {
         mprisController.update(
-            playback = playback,
+            playback = playbackEngine.state.value,
             shuffle = shuffle,
             loopStatus = when (repeatMode) {
                 DesktopRepeatMode.OFF -> "None"
@@ -1796,8 +1797,8 @@ fun BitChordDesktopApp() {
         )
     }
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs) {
-        DesktopScrobbling.onPlaybackStateChanged(playback)
-        DesktopWindowsMedia.publish(playback)
+        DesktopScrobbling.onPlaybackStateChanged(playbackEngine.state.value)
+        DesktopWindowsMedia.publish(playbackEngine.state.value)
     }
     // Refetched on opening the page rather than cached for the session: the
     // point of it is that something played elsewhere shows up here.
@@ -1817,7 +1818,7 @@ fun BitChordDesktopApp() {
     // Keyed on the same things, plus the rate: Discord counts the bar down on
     // its own clock, so only a change to what it was told is worth another push.
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs, playbackSpeed) {
-        DesktopDiscordRpc.onPlaybackStateChanged(playback, playbackSpeed)
+        DesktopDiscordRpc.onPlaybackStateChanged(playbackEngine.state.value, playbackSpeed)
     }
     // The account's own history on YouTube Music, which is what the home feed is built out of.
     DisposableEffect(playback.song?.videoId) {
@@ -1838,7 +1839,7 @@ fun BitChordDesktopApp() {
     LaunchedEffect(playback.song?.videoId, playback.isPlaying) {
         val songId = playback.song?.videoId ?: return@LaunchedEffect
         if (!playback.isPlaying) return@LaunchedEffect
-        var previousPosition = playback.positionMs
+        var previousPosition = playbackEngine.state.value.positionMs
         var countedAsPlay = songId in statsCountedSongs
         while (currentCoroutineContext().isActive) {
             delay(STATS_SAMPLE_MS)
@@ -2908,9 +2909,9 @@ fun BitChordDesktopApp() {
                         isPlaying = playback.isPlaying,
                         isLoading = playback.isLoading,
                         previousEnabled = liveQueue.hasPrevious ||
-                            playback.positionMs > BACK_RESTARTS_AFTER_MS,
+                            playerPosition.positionMs > BACK_RESTARTS_AFTER_MS,
                         progress = if (playback.durationMs > 0L) {
-                            playback.positionMs.toFloat() / playback.durationMs.toFloat()
+                            playerPosition.positionMs.toFloat() / playback.durationMs.toFloat()
                         } else {
                             0f
                         },
@@ -5316,6 +5317,27 @@ private fun DesktopSettingsScreen(
                         "Reduce motion", "Keep artwork backgrounds still and shorten panel transitions",
                         reduceAnimation, DesktopAppearanceSettings::setReduceAnimation,
                     )
+                    val nowPlayingStyle by DesktopAppearanceSettings.nowPlayingStyle.collectAsState()
+                    val artworkIntensity by DesktopAppearanceSettings.artworkAnimationIntensity.collectAsState()
+                    var showNowPlayingPicker by remember { mutableStateOf(false) }
+                    SettingsRow(
+                        Icons.Rounded.Album,
+                        "Now Playing style",
+                        nowPlayingStyle.label,
+                    ) { showNowPlayingPicker = true }
+                    if (showNowPlayingPicker) {
+                        com.music.bitchord.ui.player.NowPlayingStylePickerSheet(
+                            currentStyle = nowPlayingStyle,
+                            currentIntensity = artworkIntensity,
+                            darkTheme = true,
+                            reducedMotion = reduceAnimation,
+                            onApply = { style, intensity ->
+                                DesktopAppearanceSettings.setNowPlayingStyle(style)
+                                DesktopAppearanceSettings.setArtworkAnimationIntensity(intensity)
+                            },
+                            onDismiss = { showNowPlayingPicker = false },
+                        )
+                    }
                     // Window furniture belongs beside the visual settings it changes, rather than
                     // interrupting playback controls. These rows remain Windows-only.
                     if (DesktopPlatform.drawsOwnWindowFrame) {
