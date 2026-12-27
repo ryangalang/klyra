@@ -1,20 +1,16 @@
-# Klyra 1.8-klyra.10
+# Klyra 1.8-klyra.11
 
-Android build 33 · Windows package 1.8.35
+Android build 34
 
-## New BitChord v1.11 / v1.12 Upgrades (Klyra Branding)
-- **Immersive Lock Screen Player (v1.12 style):** Rebuilt `LockScreenPlayerActivity` with layered frosted glass backdrop, **Large Glass Clock vs Compact Clock** toggle (saved in *Settings → Appearance*), full transport controls (Shuffle, Prev, Play/Pause, Next, Repeat), elapsed & remaining scrubber, and swipe-up return gesture — while keeping device security intact.
-- **Home Category Filter Chips (v1.11 / v1.12 style):** Added pill-shaped category chips (`All`, `Recents`, `Mixes`, `Albums`, `Songs`, `Discover`) under the Home title for instant client-side shelf filtering with zero extra network calls.
-- **Library Search, Filter Chips & List/Grid Toggle (v1.12 style):** Added live search across saved playlists/albums/artists, filter chips (`All`, `Playlists`, `Albums`, `Artists`, `Pinned`), item count indicator, and List ↔ Grid toggle right inside Library.
-- **Smart Track Buffering (v1.12 style):** Added optional *Smart track buffering* toggle under *Settings → Playback* (off by default) that pre-caches the full track locally to eliminate drops and buffering on seeks.
-- **Upgraded In-App Update System:** Added explicit **Check for updates** control and live status (`Checking…`, `Up to date`, `Update available`, error messages) inside *Settings → About*, plus modern non-deprecated APK installer intent (`ACTION_VIEW` on API 29+) with missing-file, SHA-256, package ID, increasing `versionCode`, and signing-certificate checks.
+## What's New
+- **Exactly Three Now Playing Layouts (Original Klyra UI stays Default):**
+  - **Original Klyra UI** — completely untouched default experience.
+  - **Art Mode – Orbital Thumb Hub (Optional):** Full-bleed album artwork dissolving into a palette-backed animated ambient gradient, drag handle + `Playing from [Source]`, track title & artist, single-line synchronized lyric preview, interactive waveform progress scrubber, glowing Play/Pause center hub surrounded by a draggable circular rotary volume ring (`%` readout), non-overlapping orbital arc controls (`Favorite`, `Previous`, `Next`, `More`), and Liquid Glass bottom dock (`Lyrics`, `Audio Output Pill`, `Queue`).
+  - **Giant Moon Vinyl Mode (Optional):** Oversized left-anchored glossy black vinyl disc extending beyond the left edge with realistic grooves, specular sheen, active album artwork center label, smooth 33⅓ RPM rotation (stops on pause/background/reduced motion), brushed-silver S-shaped tonearm & stylus, compact `33⅓ RPM` Liquid Glass pill, two-line synchronized lyrics (active in warm gold, upcoming muted), truthful measured audio quality badge (`NerdStats`), full-width interactive waveform scrubber, Prev / Play-Pause / Next + horizontal Liquid Glass volume slider, and bottom dock.
+- **Swipeable Layout Picker (`LayoutPickerSheet`):** Accessible from the Now Playing **Three-Dot menu → Now Playing Layout** and *Settings → Appearance → Now Playing layout*, featuring live mini-previews of all three layouts, a segmented selector, and `Cancel` / `Apply` confirmation (layout only changes after confirmation).
+- **Reusable Liquid Glass & Ambient System:** Added `LiquidGlassModifier` (Haze-compatible `26.dp` blur, smoked-crystal fill, diagonal gradient border, ambient shadow) and `AmbientArtworkBackground` (AndroidX Palette-backed smooth animated gradients).
+- **Crystal Cassette Mode Removed:** Completely removed cassette UI, components, and enum entry; older saved preferences safely migrate (`VINYL_TURNTABLE` → Giant Moon Vinyl Mode, `CASSETTE_PLAYER` → Original Klyra UI).
 
-## Retained from 1.8-klyra.9
-- Optional **Vinyl Turntable** & **Cassette Player** Now Playing styles (**Liquid Glass remains default**).
-- **10-Band ISO EQ & AutoEQ** (`31 Hz–16 kHz`, Bass Boost, Loudness contour, GraphicEQ/ParametricEQ import, per-device EQ memory).
-- **Manual Lyrics Search** + `[bg:...]` background-vocal LRC parsing.
-- **Smart Playlists, Search Filters & Duplicate Detection** inside Klyra Library.
-- **Keep Liked Songs Downloaded** + offline storage cap policy.
-- **Persistent Scrobble Retry Queue** (`ScrobbleQueue`) + safe JSON ListenBrainz client.
-- **Smart IPv4 DNS Fallback**, **Dual-Source Race Fetching**, and **Secret Redaction** in diagnostic logs.
-- **Unified Replay Stats Cloud Sync** (`stats:YYYY-MM:<deviceId>` + `002_replay_stats.sql`).
+## Notes
+- Android APKs only in this release (`1.8-klyra.11` / build 34). Windows desktop remains on `1.8.35`.
+- Liquid Glass / Original Klyra UI remains the default after updating.

@@ -178,6 +178,8 @@ fun SongActionsSheet(
     onCopyLog: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
+    /** Opens the Now Playing layout picker from the player's three-dot menu. */
+    onNowPlayingLayout: (() -> Unit)? = null,
     /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
@@ -350,6 +352,14 @@ fun SongActionsSheet(
             ActionRow(
                 icon = Icons.Rounded.Tune,
                 label = stringResource(R.string.lyrics_offset),
+                accent = palette.accent,
+                onClick = it,
+            )
+        }
+        onNowPlayingLayout?.let {
+            ActionRow(
+                icon = Icons.Rounded.Album,
+                label = "Now Playing Layout",
                 accent = palette.accent,
                 onClick = it,
             )

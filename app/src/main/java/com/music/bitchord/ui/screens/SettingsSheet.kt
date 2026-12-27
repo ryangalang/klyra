@@ -910,10 +910,10 @@ fun SettingsScreen(
                     )
                 }
             }
-            row("Now Playing style", "vinyl", "cassette", "turntable", "artwork", "liquid glass", "player") {
+            row("Now Playing layout", "vinyl", "orbital", "art mode", "turntable", "liquid glass", "player") {
                 SettingsRow(
                     icon = Icons.Rounded.Album,
-                    title = "Now Playing style",
+                    title = "Now Playing layout",
                     subtitle = nowPlayingStyle.label,
                     onClick = { showNowPlayingStylePicker = true },
                 )

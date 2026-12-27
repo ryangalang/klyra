@@ -598,6 +598,7 @@ private fun BitChordApp(
     var discordDialog by remember { mutableStateOf<DiscordDialog?>(null) }
     var songActions by remember { mutableStateOf<Song?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
+    var layoutPickerSong by remember { mutableStateOf<Song?>(null) }
     /**
      * Whether the track menu that is up was opened from the player.
      *
@@ -4324,6 +4325,32 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                onNowPlayingLayout = if (fromPlayer) {
+                    {
+                        layoutPickerSong = song
+                        songActions = null
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+        layoutPickerSong?.let { previewSong ->
+            val currentStyle by AppSettings.nowPlayingStyle.collectAsStateWithLifecycle()
+            val currentIntensity by AppSettings.artworkAnimationIntensity.collectAsStateWithLifecycle()
+            val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+            com.music.bitchord.ui.player.LayoutPickerSheet(
+                currentStyle = currentStyle,
+                currentIntensity = currentIntensity,
+                previewTitle = previewSong.title,
+                previewArtist = previewSong.artist,
+                previewArtwork = previewSong.thumbnailUrl,
+                reducedMotion = reduceMotion,
+                onApply = { style, intensity ->
+                    AppSettings.setNowPlayingStyle(style)
+                    AppSettings.setArtworkAnimationIntensity(intensity)
+                },
+                onDismiss = { layoutPickerSong = null },
             )
         }
         songActions?.takeIf { songMenuOrigin == null }?.let { song ->

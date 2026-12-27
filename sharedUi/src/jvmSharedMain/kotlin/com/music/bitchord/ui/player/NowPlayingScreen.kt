@@ -9,12 +9,14 @@ import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
@@ -2044,6 +2046,127 @@ fun NowPlayingScreen(
     }
 
 
+    // Optional Now Playing layouts (Art Mode – Orbital Thumb Hub & Giant Moon Vinyl Mode).
+    // Original Klyra UI (LIQUID_GLASS) skips this block completely and runs untouched below.
+    val activeAltStyle = nowPlayingStyle.takeIf {
+        it != com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS &&
+            !lyricsOpen &&
+            !queueOpen
+    }
+    if (activeAltStyle != null) {
+        val reduceDynamicBlurAlt by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        val outputName = rememberAudioOutputName(accountName)
+        val sourceCaption = when {
+            playedBy != null -> "Playing from $playedBy"
+            !song.playbackSource.isNullOrBlank() -> "Playing from ${song.playbackSource}"
+            else -> "Playing from Klyra"
+        }
+        val activeLyrics = manualLyricsOverride ?: lyrics
+        val openMainArtist: () -> Unit = { onOpenArtist(song.artistId, song.artist) }
+        val openQueueSurface: () -> Unit = {
+            queueOpen = true
+            closeLyrics()
+        }
+        val isLiked = likeStatus == LikeStatus.LIKE
+        val showLike = signedIn && song.localUri == null
+        val volLevel = volume.level.value
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .onSizeChanged { playerBounds = it }
+                .then(dockHost),
+        ) {
+            AnimatedContent(
+                targetState = activeAltStyle,
+                transitionSpec = {
+                    fadeIn(tween(320, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(240, easing = FastOutSlowInEasing))
+                },
+                label = "now-playing-alt-layout",
+            ) { style ->
+                when (style) {
+                    com.music.bitchord.data.settings.NowPlayingStyle.ART_ORBITAL -> {
+                        ArtNowPlayingLayout(
+                            song = song,
+                            artworkModel = art.request,
+                            artworkUrl = remoteArt,
+                            sourceCaption = sourceCaption,
+                            audioOutputLabel = outputName,
+                            lyrics = activeLyrics,
+                            lyricsOffsetMs = lyricsOffsetMs,
+                            position = position,
+                            durationMs = durationMs,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            isLiked = isLiked,
+                            showLike = showLike,
+                            controlsLocked = controlsLocked,
+                            volumeLevel = volLevel,
+                            isForeground = isForeground,
+                            reducedMotion = reduceAnimation,
+                            reduceDynamicBlur = reduceDynamicBlurAlt,
+                            animationIntensity = artworkAnimationIntensity,
+                            hazeState = playerHaze,
+                            onPlayPause = onPlayPause,
+                            onPrevious = onPrevious,
+                            onNext = onNext,
+                            onToggleLike = onToggleLike,
+                            onOpenMenu = onOpenMenu,
+                            onSeekFraction = onSeekFraction,
+                            onVolumeDrag = { volume.drag(it) },
+                            onVolumeRelease = { volume.release() },
+                            onOpenLyrics = openLyrics,
+                            onOpenQueue = openQueueSurface,
+                            onOpenAudioOutput = openAudioOutput,
+                            onOpenPlaybackOrigin = openPlaybackOrigin,
+                            onOpenArtist = openMainArtist,
+                        )
+                    }
+                    com.music.bitchord.data.settings.NowPlayingStyle.GIANT_MOON_VINYL -> {
+                        GiantMoonVinylLayout(
+                            song = song,
+                            artworkModel = art.request,
+                            artworkUrl = remoteArt,
+                            sourceCaption = sourceCaption,
+                            audioOutputLabel = outputName,
+                            lyrics = activeLyrics,
+                            lyricsOffsetMs = lyricsOffsetMs,
+                            position = position,
+                            durationMs = durationMs,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            isLiked = isLiked,
+                            showLike = showLike,
+                            controlsLocked = controlsLocked,
+                            volumeLevel = volLevel,
+                            isForeground = isForeground,
+                            reducedMotion = reduceAnimation,
+                            reduceDynamicBlur = reduceDynamicBlurAlt,
+                            animationIntensity = artworkAnimationIntensity,
+                            hazeState = playerHaze,
+                            onPlayPause = onPlayPause,
+                            onPrevious = onPrevious,
+                            onNext = onNext,
+                            onToggleLike = onToggleLike,
+                            onOpenMenu = onOpenMenu,
+                            onSeekFraction = onSeekFraction,
+                            onVolumeDrag = { volume.drag(it) },
+                            onVolumeRelease = { volume.release() },
+                            onOpenLyrics = openLyrics,
+                            onOpenQueue = openQueueSurface,
+                            onOpenAudioOutput = openAudioOutput,
+                            onOpenPlaybackOrigin = openPlaybackOrigin,
+                            onOpenArtist = openMainArtist,
+                        )
+                    }
+                    com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS -> Unit
+                }
+            }
+            playerOverlays()
+        }
+        return
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -3092,57 +3215,7 @@ fun NowPlayingScreen(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Optional Vinyl Turntable / Cassette Player artwork styles.
-                    // Default (LIQUID_GLASS) leaves Klyra's existing sleeve & glass UI untouched.
-                    if (nowPlayingStyle != com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS) {
-                        WhileShown({ !collapsePastHalf && !lyricsOpen && !queueOpen }) {
-                            val progressFraction = if (durationMs > 0L) {
-                                (position.positionMs / durationMs.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            val styleModifier = Modifier
-                                .fillMaxSize()
-                                .clip(TileShape)
-                                .background(Color.Black.copy(alpha = 0.62f))
-                                .graphicsLayer {
-                                    alpha = (1f - p() * 2.2f).coerceIn(0f, 1f)
-                                }
-                                .padding(10.dp)
-                            when (nowPlayingStyle) {
-                                com.music.bitchord.data.settings.NowPlayingStyle.VINYL_TURNTABLE -> {
-                                    VinylTurntableArtwork(
-                                        trackKey = song.videoId,
-                                        artworkModel = art.request,
-                                        isPlaying = isPlaying,
-                                        progress = progressFraction,
-                                        darkTheme = true,
-                                        reducedMotion = reduceAnimation,
-                                        isForeground = isForeground,
-                                        animationIntensity = artworkAnimationIntensity,
-                                        modifier = styleModifier,
-                                    )
-                                }
-                                com.music.bitchord.data.settings.NowPlayingStyle.CASSETTE_PLAYER -> {
-                                    CassettePlayerArtwork(
-                                        trackKey = song.videoId,
-                                        title = song.title,
-                                        artist = song.artist,
-                                        artworkModel = art.request,
-                                        isPlaying = isPlaying,
-                                        progress = progressFraction,
-                                        darkTheme = true,
-                                        reducedMotion = reduceAnimation,
-                                        isForeground = isForeground,
-                                        animationIntensity = artworkAnimationIntensity,
-                                        modifier = styleModifier,
-                                    )
-                                }
-                                com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS -> Unit
-                            }
-                        }
-                    }
-
+                    // Original Klyra UI sleeve remains completely untouched here.
                     // Measured stats stay on the sleeve's bottom centre. They
                     // fade away with Spotify's lower control deck rather than
                     // following the compact credits to the bottom edge.

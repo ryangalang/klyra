@@ -857,11 +857,9 @@ object AppSettings {
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true)
         prioritizeSpotifyCanvas.value = prefs.getBoolean(KEY_PRIORITIZE_SPOTIFY_CANVAS, false)
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
-        nowPlayingStyle.value = runCatching {
-            NowPlayingStyle.valueOf(
-                prefs.getString(KEY_NOW_PLAYING_STYLE, null) ?: NowPlayingStyle.LIQUID_GLASS.name,
-            )
-        }.getOrDefault(NowPlayingStyle.LIQUID_GLASS)
+        nowPlayingStyle.value = NowPlayingStyle.fromStored(
+            prefs.getString(KEY_NOW_PLAYING_STYLE, null),
+        )
         artworkAnimationIntensity.value = prefs.getFloat(KEY_ARTWORK_ANIMATION_INTENSITY, 1f).coerceIn(0.25f, 1.4f)
         keepLikedDownloaded.value = prefs.getBoolean(KEY_KEEP_LIKED_DOWNLOADED, false)
         downloadStorageCapMb.value = prefs.getInt(KEY_DOWNLOAD_STORAGE_CAP_MB, 0).coerceAtLeast(0)

@@ -35,23 +35,39 @@ enum class LastPlayerScreen {
 }
 
 /**
- * User-selectable Now Playing artwork presentation style.
- * [LIQUID_GLASS] is always the default experience for new and existing installs.
+ * Exactly three Now Playing layouts:
+ * 1. [LIQUID_GLASS] — Original Klyra UI (DEFAULT, completely untouched).
+ * 2. [ART_ORBITAL] — Art Mode – Orbital Thumb Hub (Optional).
+ * 3. [GIANT_MOON_VINYL] — Giant Moon Vinyl Mode (Optional).
  */
 enum class NowPlayingStyle(
     val label: String,
+    val shortLabel: String,
     val description: String,
 ) {
     LIQUID_GLASS(
-        label = "Default — Liquid Glass",
-        description = "Original Klyra frosted-glass sleeve and motion backdrop.",
+        label = "Original Klyra UI",
+        shortLabel = "Original",
+        description = "Default Klyra frosted-glass player, preserved untouched.",
     ),
-    VINYL_TURNTABLE(
-        label = "Vinyl Turntable",
-        description = "Spinning vinyl record, sleeve, center label and tracking tonearm.",
+    ART_ORBITAL(
+        label = "Art Mode – Orbital Thumb Hub",
+        shortLabel = "Art Mode",
+        description = "Full-bleed artwork with orbital controls & rotary volume ring.",
     ),
-    CASSETTE_PLAYER(
-        label = "Cassette Player",
-        description = "Translucent cassette deck with spinning reels and moving tape.",
+    GIANT_MOON_VINYL(
+        label = "Giant Moon Vinyl Mode",
+        shortLabel = "Vinyl",
+        description = "Oversized left-anchored vinyl disc, tonearm & dual-line lyrics.",
     ),
+    ;
+
+    companion object {
+        /** Safe migration for persisted preferences from older builds. */
+        fun fromStored(raw: String?): NowPlayingStyle = when (raw) {
+            ART_ORBITAL.name -> ART_ORBITAL
+            GIANT_MOON_VINYL.name, "VINYL_TURNTABLE" -> GIANT_MOON_VINYL
+            else -> LIQUID_GLASS
+        }
+    }
 }

@@ -20,9 +20,9 @@ internal object DesktopAppearanceSettings {
     private val _liquidGlass = flag(KEY_LIQUID_GLASS, false)
     private val _hideVolumeBar = flag(KEY_HIDE_VOLUME_BAR, false)
     private val _nowPlayingStyle = MutableStateFlow(
-        runCatching {
-            NowPlayingStyle.valueOf(DesktopPersistence().string(KEY_NOW_PLAYING_STYLE, NowPlayingStyle.LIQUID_GLASS.name))
-        }.getOrDefault(NowPlayingStyle.LIQUID_GLASS),
+        NowPlayingStyle.fromStored(
+            DesktopPersistence().string(KEY_NOW_PLAYING_STYLE, NowPlayingStyle.LIQUID_GLASS.name),
+        ),
     )
     private val _artworkAnimationIntensity = MutableStateFlow(
         (DesktopPersistence().string(KEY_ARTWORK_ANIMATION_INTENSITY, "1.0").toFloatOrNull() ?: 1f).coerceIn(0.25f, 1.4f),
@@ -40,10 +40,10 @@ internal object DesktopAppearanceSettings {
     /** Removes the volume slider from the main player. */
     val hideVolumeBar: StateFlow<Boolean> = _hideVolumeBar
 
-    /** Default Liquid Glass or optional Vinyl Turntable / Cassette Player artwork style. */
+    /** Default Original Klyra UI or optional Art Mode / Giant Moon Vinyl layout. */
     val nowPlayingStyle: StateFlow<NowPlayingStyle> = _nowPlayingStyle
 
-    /** Animation speed multiplier for Vinyl & Cassette artwork modes. */
+    /** Animation speed multiplier for optional artwork motion. */
     val artworkAnimationIntensity: StateFlow<Float> = _artworkAnimationIntensity
 
     /** Whether the lyrics pane carries its own log console. */
