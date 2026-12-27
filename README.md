@@ -29,7 +29,7 @@
 
 <div align="center">
 
-<img src="branding/klyra-banner.png" alt="Klyra visual showcase featuring Liquid Glass, Vinyl Turntable, Cassette Player, and Windows desktop player" width="100%" />
+<img src="branding/klyra-desktop-home.png" alt="Klyra for Windows Home screen with Liquid Glass sidebar, Recents, Albums & singles, and floating playback bar" width="100%" />
 
 <h1><a id="features"></a>Features</h1>
 
@@ -56,7 +56,7 @@
 
 #### Liquid Glass Experience
 - **Liquid Glass (default)** — frosted translucent surfaces, dynamic artwork-driven mesh gradients, and smooth animations.
-- **Optional Now Playing styles** — switch anytime between **Liquid Glass**, **Vinyl Turntable**, and **Cassette Player** in *Settings → Appearance → Now Playing*.
+- **Optional Now Playing styles (experimental)** — Liquid Glass stays default; optional alternate styles can be tested in *Settings → Appearance → Now Playing*.
 - **Immersive lock-screen player** — frosted backdrop with toggleable **Large Glass Clock** and **Compact Clock**, scrubber, and full transport controls.
 - **Home & Library refresh** — category filter chips on Home plus live search, filter chips (`All`, `Playlists`, `Albums`, `Artists`, `Pinned`), item count badge, and List ↔ Grid toggle on Library.
 
