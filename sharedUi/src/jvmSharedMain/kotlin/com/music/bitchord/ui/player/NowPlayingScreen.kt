@@ -2047,13 +2047,9 @@ fun NowPlayingScreen(
 
 
     // Optional Now Playing layouts (Art Mode – Orbital Thumb Hub & Giant Moon Vinyl Mode).
+    // Stays inside the active layout even when Queue or Lyrics is open (never falls back to Original Klyra UI).
     // Original Klyra UI (LIQUID_GLASS) skips this block completely and runs untouched below.
-    val activeAltStyle = nowPlayingStyle.takeIf {
-        it != com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS &&
-            !lyricsOpen &&
-            !queueOpen
-    }
-    if (activeAltStyle != null) {
+    if (nowPlayingStyle != com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS) {
         val reduceDynamicBlurAlt by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
         val outputName = rememberAudioOutputName(accountName)
         val sourceCaption = when {
@@ -2063,8 +2059,19 @@ fun NowPlayingScreen(
         }
         val activeLyrics = manualLyricsOverride ?: lyrics
         val openMainArtist: () -> Unit = { onOpenArtist(song.artistId, song.artist) }
-        val openQueueSurface: () -> Unit = {
-            queueOpen = true
+        val toggleLyricsSurface: () -> Unit = {
+            if (lyricsOpen) closeLyrics() else openLyrics()
+        }
+        val toggleQueueSurface: () -> Unit = {
+            if (queueOpen) {
+                queueOpen = false
+            } else {
+                queueOpen = true
+                closeLyrics()
+            }
+        }
+        val closeSubViews: () -> Unit = {
+            queueOpen = false
             closeLyrics()
         }
         val isLiked = likeStatus == LikeStatus.LIKE
@@ -2077,7 +2084,7 @@ fun NowPlayingScreen(
                 .then(dockHost),
         ) {
             AnimatedContent(
-                targetState = activeAltStyle,
+                targetState = nowPlayingStyle,
                 transitionSpec = {
                     fadeIn(tween(320, easing = FastOutSlowInEasing)) togetherWith
                         fadeOut(tween(240, easing = FastOutSlowInEasing))
@@ -2093,7 +2100,18 @@ fun NowPlayingScreen(
                             sourceCaption = sourceCaption,
                             audioOutputLabel = outputName,
                             lyrics = activeLyrics,
+                            lyricsSubLines = lyricsTranslation.subLines,
+                            lyricsSource = lyricsSource,
+                            lyricsUnavailable = lyricsUnavailable,
+                            lyricsPlayhead = lyricsPlayhead,
                             lyricsOffsetMs = lyricsOffsetMs,
+                            lyricsOpen = lyricsOpen,
+                            queueOpen = queueOpen,
+                            queue = queue,
+                            queueIndex = queueIndex,
+                            repeatMode = repeatMode,
+                            shuffleEnabled = shuffleEnabled,
+                            autoplayEnabled = autoplayEnabled,
                             position = position,
                             durationMs = durationMs,
                             isPlaying = isPlaying,
@@ -2111,12 +2129,23 @@ fun NowPlayingScreen(
                             onPrevious = onPrevious,
                             onNext = onNext,
                             onToggleLike = onToggleLike,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onToggleAutoplay = onToggleAutoplay,
+                            onJumpTo = onJumpTo,
+                            onRemoveFromQueue = onRemoveFromQueue,
+                            onMoveInQueue = onMoveInQueue,
+                            onClearQueue = onClearQueue,
+                            onQueueDragActiveChange = onQueueDragActiveChange,
                             onOpenMenu = onOpenMenu,
+                            onOpenLyricsProviders = { showLyricsProviders = true },
                             onSeekFraction = onSeekFraction,
+                            onSeekToLyric = seekToLyric,
                             onVolumeDrag = { volume.drag(it) },
                             onVolumeRelease = { volume.release() },
-                            onOpenLyrics = openLyrics,
-                            onOpenQueue = openQueueSurface,
+                            onToggleLyrics = toggleLyricsSurface,
+                            onToggleQueue = toggleQueueSurface,
+                            onCloseSubViews = closeSubViews,
                             onOpenAudioOutput = openAudioOutput,
                             onOpenPlaybackOrigin = openPlaybackOrigin,
                             onOpenArtist = openMainArtist,
@@ -2130,7 +2159,18 @@ fun NowPlayingScreen(
                             sourceCaption = sourceCaption,
                             audioOutputLabel = outputName,
                             lyrics = activeLyrics,
+                            lyricsSubLines = lyricsTranslation.subLines,
+                            lyricsSource = lyricsSource,
+                            lyricsUnavailable = lyricsUnavailable,
+                            lyricsPlayhead = lyricsPlayhead,
                             lyricsOffsetMs = lyricsOffsetMs,
+                            lyricsOpen = lyricsOpen,
+                            queueOpen = queueOpen,
+                            queue = queue,
+                            queueIndex = queueIndex,
+                            repeatMode = repeatMode,
+                            shuffleEnabled = shuffleEnabled,
+                            autoplayEnabled = autoplayEnabled,
                             position = position,
                             durationMs = durationMs,
                             isPlaying = isPlaying,
@@ -2148,12 +2188,23 @@ fun NowPlayingScreen(
                             onPrevious = onPrevious,
                             onNext = onNext,
                             onToggleLike = onToggleLike,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onToggleAutoplay = onToggleAutoplay,
+                            onJumpTo = onJumpTo,
+                            onRemoveFromQueue = onRemoveFromQueue,
+                            onMoveInQueue = onMoveInQueue,
+                            onClearQueue = onClearQueue,
+                            onQueueDragActiveChange = onQueueDragActiveChange,
                             onOpenMenu = onOpenMenu,
+                            onOpenLyricsProviders = { showLyricsProviders = true },
                             onSeekFraction = onSeekFraction,
+                            onSeekToLyric = seekToLyric,
                             onVolumeDrag = { volume.drag(it) },
                             onVolumeRelease = { volume.release() },
-                            onOpenLyrics = openLyrics,
-                            onOpenQueue = openQueueSurface,
+                            onToggleLyrics = toggleLyricsSurface,
+                            onToggleQueue = toggleQueueSurface,
+                            onCloseSubViews = closeSubViews,
                             onOpenAudioOutput = openAudioOutput,
                             onOpenPlaybackOrigin = openPlaybackOrigin,
                             onOpenArtist = openMainArtist,

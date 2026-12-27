@@ -1,8 +1,14 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,8 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.ui.haptics.Haptic
@@ -69,29 +75,34 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
 
-private val WarmGold = Color(0xFFF5C97B)
-
 /**
  * 02 / Giant Moon Vinyl Mode.
  *
- * - Oversized left-anchored spinning glossy vinyl disc with brushed-silver S-tonearm
- *   and "33⅓ RPM" Liquid Glass pill (no rectangular box behind the record).
- * - Palette-backed animated ambient radial gradients.
- * - Two-line synchronized lyrics beside the lower curve (active in warm gold, upcoming muted).
- * - Track title, artist, truthful audio quality pill (measured from [NerdStats]), Favorite & More.
- * - Full-width interactive waveform scrubber.
- * - Previous / glowing Play/Pause / Next + Horizontal Liquid Glass volume slider & percentage.
- * - Bottom dock: Audio output device pill, Lyrics, Queue.
+ * Stays 100% inside Giant Moon Vinyl Mode when Queue or Lyrics is open — keeps
+ * the same ambient backdrop, truthful Hi-Res Lossless / Lossless / codec pill,
+ * full-width waveform scrubber, transport buttons, horizontal Liquid Glass
+ * volume capsule, and bottom dock.
  */
 @Composable
-fun GiantMoonVinylLayout(
+internal fun GiantMoonVinylLayout(
     song: Song,
     artworkModel: Any?,
     artworkUrl: String?,
     sourceCaption: String,
     audioOutputLabel: String,
     lyrics: List<LyricLine>?,
+    lyricsSubLines: List<LyricLine>?,
+    lyricsSource: LyricsSource?,
+    lyricsUnavailable: Boolean,
+    lyricsPlayhead: LyricPlayhead,
     lyricsOffsetMs: Int,
+    lyricsOpen: Boolean,
+    queueOpen: Boolean,
+    queue: List<Song>,
+    queueIndex: Int,
+    repeatMode: Int,
+    shuffleEnabled: Boolean,
+    autoplayEnabled: Boolean,
     position: PlaybackPosition,
     durationMs: Long,
     isPlaying: Boolean,
@@ -109,21 +120,29 @@ fun GiantMoonVinylLayout(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToggleLike: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleAutoplay: () -> Unit,
+    onJumpTo: (Int) -> Unit,
+    onRemoveFromQueue: (Int) -> Unit,
+    onMoveInQueue: (Int, Int) -> Unit,
+    onClearQueue: () -> Unit,
+    onQueueDragActiveChange: (Boolean) -> Unit,
     onOpenMenu: () -> Unit,
+    onOpenLyricsProviders: () -> Unit,
     onSeekFraction: (Float) -> Unit,
+    onSeekToLyric: (Long) -> Unit,
     onVolumeDrag: (Float) -> Unit,
     onVolumeRelease: () -> Unit,
-    onOpenLyrics: () -> Unit,
-    onOpenQueue: () -> Unit,
+    onToggleLyrics: () -> Unit,
+    onToggleQueue: () -> Unit,
+    onCloseSubViews: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onOpenPlaybackOrigin: () -> Unit,
     onOpenArtist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
-    val stats = NerdStats.current.value
-    val qualityLabel = remember(stats) { formatTruthfulQualityBadge(stats) }
-
     var lyricClockMs by remember { mutableLongStateOf(position.positionMs) }
     LaunchedEffect(position, isPlaying, song.videoId) {
         lyricClockMs = position.positionMs
@@ -155,6 +174,12 @@ fun GiantMoonVinylLayout(
         label = "moon-play-scale",
     )
 
+    val subView = when {
+        lyricsOpen -> 1
+        queueOpen -> 2
+        else -> 0
+    }
+
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF07080C))) {
         Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
             AmbientArtworkBackground(
@@ -162,7 +187,7 @@ fun GiantMoonVinylLayout(
                 isPlaying = isPlaying,
                 isForeground = isForeground,
                 reducedMotion = reducedMotion,
-                darkness = 0.44f,
+                darkness = if (subView == 0) 0.44f else 0.56f,
                 animationIntensity = animationIntensity,
             )
         }
@@ -173,7 +198,7 @@ fun GiantMoonVinylLayout(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
-            // Minimal top drag handle + "Playing from [Source]"
+            // Top bar: drag handle + "Playing from [Source]"
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -188,141 +213,220 @@ fun GiantMoonVinylLayout(
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.42f)),
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = sourceCaption,
-                    color = Color.White.copy(alpha = 0.84f),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            // Hero Vinyl Zone (extends beyond left screen edge) + Dual-line Lyrics beside lower curve
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                VinylRecordComponent(
-                    trackKey = song.videoId,
-                    artworkModel = artworkModel,
-                    isPlaying = isPlaying,
-                    progress = progressFraction,
-                    isForeground = isForeground,
-                    reducedMotion = reducedMotion,
-                    animationIntensity = animationIntensity,
-                    hazeState = hazeState,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                // Two-line synchronized lyrics floating beside the lower-right curve of the vinyl
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .fillMaxWidth(0.47f)
-                        .padding(end = 20.dp, bottom = 12.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            haptics.play(Haptic.Tick)
-                            onOpenLyrics()
-                        }
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalAlignment = Alignment.End,
-                ) {
+                if (subView == 0) {
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        text = activeLine ?: "Tap to view lyrics",
-                        color = if (activeLine != null) WarmGold else Color.White.copy(alpha = 0.72f),
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 20.sp,
-                        maxLines = 2,
+                        text = sourceCaption,
+                        color = Color.White.copy(alpha = 0.84f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!nextLine.isNullOrBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                }
+            }
+
+            // Main content switches smoothly between Vinyl Hero, Lyrics, and Queue
+            // while keeping Giant Moon Vinyl's waveform, controls, volume capsule & dock intact!
+            AnimatedContent(
+                targetState = subView,
+                transitionSpec = {
+                    fadeIn(tween(260, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(180, easing = FastOutSlowInEasing))
+                },
+                label = "moon-vinyl-subview",
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) { mode ->
+                when (mode) {
+                    1 -> Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+                        AltMiniTrackHeader(
+                            song = song,
+                            artworkModel = artworkModel,
+                            isLiked = isLiked,
+                            showLike = showLike,
+                            hazeState = hazeState,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            onBackToHero = onCloseSubViews,
+                            onToggleLike = onToggleLike,
+                            onOpenMenu = onOpenMenu,
+                        )
+                        AltLyricsContent(
+                            trackKey = song.videoId,
+                            lines = lyrics.orEmpty(),
+                            subLines = lyricsSubLines,
+                            playhead = lyricsPlayhead,
+                            looking = !lyricsUnavailable,
+                            isPlaying = isPlaying && position.advancing,
+                            lyricsSource = lyricsSource,
+                            onSeekToLine = onSeekToLyric,
+                            onOpenProviders = onOpenLyricsProviders,
+                            onClose = onCloseSubViews,
+                            hazeState = hazeState,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    2 -> Column(Modifier.fillMaxSize().padding(horizontal = 22.dp)) {
+                        AltMiniTrackHeader(
+                            song = song,
+                            artworkModel = artworkModel,
+                            isLiked = isLiked,
+                            showLike = showLike,
+                            hazeState = hazeState,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            onBackToHero = onCloseSubViews,
+                            onToggleLike = onToggleLike,
+                            onOpenMenu = onOpenMenu,
+                        )
+                        AltQueueContent(
+                            queue = queue,
+                            queueIndex = queueIndex,
+                            repeatMode = repeatMode,
+                            shuffleEnabled = shuffleEnabled,
+                            autoplayEnabled = autoplayEnabled,
+                            controlsLocked = controlsLocked,
+                            hazeState = hazeState,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onToggleAutoplay = onToggleAutoplay,
+                            onJumpTo = onJumpTo,
+                            onRemoveFromQueue = onRemoveFromQueue,
+                            onMoveInQueue = onMoveInQueue,
+                            onClearQueue = onClearQueue,
+                            onQueueDragActiveChange = onQueueDragActiveChange,
+                            onClose = onCloseSubViews,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    else -> Box(modifier = Modifier.fillMaxSize()) {
+                        VinylRecordComponent(
+                            trackKey = song.videoId,
+                            artworkModel = artworkModel,
+                            isPlaying = isPlaying,
+                            progress = progressFraction,
+                            isForeground = isForeground,
+                            reducedMotion = reducedMotion,
+                            animationIntensity = animationIntensity,
+                            hazeState = hazeState,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .fillMaxWidth(0.47f)
+                                .padding(end = 20.dp, bottom = 12.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptics.play(Haptic.Tick)
+                                    onToggleLyrics()
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalAlignment = Alignment.End,
+                        ) {
                             Text(
-                                text = nextLine,
-                                color = Color.White.copy(alpha = 0.56f),
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp,
+                                text = activeLine ?: "Tap to view lyrics",
+                                color = if (activeLine != null) AltWarmGold else Color.White.copy(alpha = 0.72f),
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 20.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
                             )
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = "Open lyrics",
-                                tint = Color.White.copy(alpha = 0.55f),
-                                modifier = Modifier.size(16.dp),
-                            )
+                            if (!nextLine.isNullOrBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = nextLine,
+                                        color = Color.White.copy(alpha = 0.56f),
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = "Open lyrics",
+                                        tint = Color.White.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Track Info + Quality Pill + Favorite & Three-Dot + Waveform + Controls + Dock
+            // Track Info (hero only) + consistent Waveform + Transport + Volume + Bottom Dock
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                        Text(
-                            text = song.title,
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = song.artist,
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable(onClick = onOpenArtist),
-                        )
-                        if (qualityLabel != null) {
+                if (subView == 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = song.title,
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = song.artist,
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(onClick = onOpenArtist),
+                            )
                             Spacer(Modifier.height(7.dp))
-                            Box(
-                                modifier = Modifier
-                                    .liquidGlass(
-                                        shape = RoundedCornerShape(50),
-                                        hazeState = hazeState,
-                                        blurRadius = 18.dp,
-                                        tintAlpha = 0.44f,
-                                        borderAlpha = 0.24f,
-                                        elevation = 0.dp,
-                                        reduceDynamicBlur = reduceDynamicBlur,
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 3.5.dp),
-                            ) {
-                                Text(
-                                    text = qualityLabel,
-                                    color = if (stats?.isLossless == true) WarmGold else Color.White.copy(alpha = 0.85f),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            TruthfulQualityPill(
+                                hazeState = hazeState,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                            )
                         }
-                    }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (showLike) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (showLike) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .liquidGlass(
+                                            shape = CircleShape,
+                                            hazeState = hazeState,
+                                            blurRadius = 22.dp,
+                                            tintAlpha = 0.48f,
+                                            borderAlpha = 0.28f,
+                                            elevation = 6.dp,
+                                            reduceDynamicBlur = reduceDynamicBlur,
+                                        )
+                                        .clickable {
+                                            haptics.play(if (isLiked) Haptic.ToggleOff else Haptic.ToggleOn)
+                                            onToggleLike()
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = if (isLiked) "Remove favorite" else "Favorite",
+                                        tint = if (isLiked) Color(0xFFFF5C77) else Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
@@ -336,49 +440,25 @@ fun GiantMoonVinylLayout(
                                         reduceDynamicBlur = reduceDynamicBlur,
                                     )
                                     .clickable {
-                                        haptics.play(if (isLiked) Haptic.ToggleOff else Haptic.ToggleOn)
-                                        onToggleLike()
+                                        haptics.play(Haptic.Tick)
+                                        onOpenMenu()
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = if (isLiked) "Remove favorite" else "Favorite",
-                                    tint = if (isLiked) Color(0xFFFF5C77) else Color.White,
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = "More options",
+                                    tint = Color.White,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
-
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .liquidGlass(
-                                    shape = CircleShape,
-                                    hazeState = hazeState,
-                                    blurRadius = 22.dp,
-                                    tintAlpha = 0.48f,
-                                    borderAlpha = 0.28f,
-                                    elevation = 6.dp,
-                                    reduceDynamicBlur = reduceDynamicBlur,
-                                )
-                                .clickable {
-                                    haptics.play(Haptic.Tick)
-                                    onOpenMenu()
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = "More options",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
                     }
+                } else {
+                    Spacer(Modifier.height(4.dp))
                 }
 
-                // Full-width interactive waveform progress scrubber
+                // Full-width interactive waveform progress scrubber (always consistent)
                 WaveformScrubber(
                     trackKey = song.videoId,
                     position = position,
@@ -564,50 +644,56 @@ fun GiantMoonVinylLayout(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .liquidGlass(
-                                    shape = CircleShape,
-                                    hazeState = hazeState,
-                                    blurRadius = 22.dp,
-                                    tintAlpha = 0.42f,
-                                    borderAlpha = 0.24f,
-                                    elevation = 4.dp,
-                                    reduceDynamicBlur = reduceDynamicBlur,
+                                .then(
+                                    if (lyricsOpen) Modifier.clip(CircleShape).background(Color.White)
+                                    else Modifier.liquidGlass(
+                                        shape = CircleShape,
+                                        hazeState = hazeState,
+                                        blurRadius = 22.dp,
+                                        tintAlpha = 0.42f,
+                                        borderAlpha = 0.24f,
+                                        elevation = 4.dp,
+                                        reduceDynamicBlur = reduceDynamicBlur,
+                                    ),
                                 )
                                 .clickable {
                                     haptics.play(Haptic.Tick)
-                                    onOpenLyrics()
+                                    onToggleLyrics()
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ChatBubbleOutline,
                                 contentDescription = "Lyrics",
-                                tint = Color.White.copy(alpha = 0.88f),
+                                tint = if (lyricsOpen) Color(0xFF0D0F14) else Color.White.copy(alpha = 0.88f),
                                 modifier = Modifier.size(19.dp),
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .liquidGlass(
-                                    shape = CircleShape,
-                                    hazeState = hazeState,
-                                    blurRadius = 22.dp,
-                                    tintAlpha = 0.42f,
-                                    borderAlpha = 0.24f,
-                                    elevation = 4.dp,
-                                    reduceDynamicBlur = reduceDynamicBlur,
+                                .then(
+                                    if (queueOpen) Modifier.clip(CircleShape).background(Color.White)
+                                    else Modifier.liquidGlass(
+                                        shape = CircleShape,
+                                        hazeState = hazeState,
+                                        blurRadius = 22.dp,
+                                        tintAlpha = 0.42f,
+                                        borderAlpha = 0.24f,
+                                        elevation = 4.dp,
+                                        reduceDynamicBlur = reduceDynamicBlur,
+                                    ),
                                 )
                                 .clickable {
                                     haptics.play(Haptic.Tick)
-                                    onOpenQueue()
+                                    onToggleQueue()
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                                 contentDescription = "Queue",
-                                tint = Color.White.copy(alpha = 0.88f),
+                                tint = if (queueOpen) Color(0xFF0D0F14) else Color.White.copy(alpha = 0.88f),
                                 modifier = Modifier.size(19.dp),
                             )
                         }
@@ -616,30 +702,4 @@ fun GiantMoonVinylLayout(
             }
         }
     }
-}
-
-private fun formatTruthfulQualityBadge(stats: NerdStats.Snapshot?): String? {
-    if (stats == null) return null
-    val parts = buildList {
-        val codec = stats.mimeType
-            ?.substringAfterLast('/')
-            ?.substringBefore(';')
-            ?.uppercase()
-            ?.takeIf { it.isNotBlank() }
-        if (codec != null) add(codec)
-        when {
-            stats.isLossless && (stats.bitDepth ?: 0) > 16 || (stats.sampleRateHz ?: 0) > 48_000 ->
-                add("Hi-Res Lossless")
-            stats.isLossless -> add("Lossless")
-            stats.isDolbyAtmos -> add("Dolby Atmos")
-        }
-        stats.bitrateKbps?.takeIf { it > 0 && !stats.isLossless }?.let { add("$it kbps") }
-        if (stats.isLossless) {
-            val sr = stats.sampleRateHz?.let { "${it / 1000.0}".trimEnd('0').trimEnd('.') + " kHz" }
-            val bd = stats.bitDepth?.let { "$it-bit" }
-            val spec = listOfNotNull(bd, sr).joinToString("/")
-            if (spec.isNotBlank()) add(spec)
-        }
-    }
-    return parts.joinToString(" · ").takeIf { it.isNotBlank() }
 }
