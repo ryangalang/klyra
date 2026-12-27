@@ -1,54 +1,35 @@
-# KLYRA Preview
-
-Every song, a little closer.
-
-This is a modified GPLv3 derivative of BitChord. Start with [KLYRA.md](KLYRA.md)
-for the architecture decision and provider limitations, [KLYRA_BUILD.md](KLYRA_BUILD.md)
-for builds and account setup, and [KLYRA_CHANGES.md](KLYRA_CHANGES.md) for modifications.
-The original project documentation below is retained as upstream attribution;
-its screenshots, download links, services and release claims describe BitChord,
-not this KLYRA preview.
-
----
-
 <div align="center">
 
 <br/>
-<br/>
 
-<img src="Logo.png" alt="BitChord app icon" width="200" />
+<img src="branding/rhythm-icon.png" alt="Klyra app icon" width="128" />
 
-# BitChord
+# Klyra
 
-### Aesthetic YouTube Music Client
-
-<br/>
-
-[![Latest release](https://img.shields.io/github/v/release/kushagrasinghx/BitChord?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases)
-[![License](https://img.shields.io/github/license/kushagrasinghx/BitChord?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/blob/main/LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/kushagrasinghx/BitChord/total?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases)
-[![Listening now](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.bitchord.kushagrasingh.in%2Fapi%2Fstats%2Flive&query=%24.online&label=listening%20now&color=fb4f67&labelColor=0d1117&style=for-the-badge&cacheSeconds=300)](https://api.bitchord.kushagrasingh.in/api/stats/live)
+### Every song, a little closer.
 
 <br/>
 
-[**Download**](#download) · [**Features**](#features) · [**Contributing**](#contributing) · [**Support**](#support) · [**Disclaimer**](#disclaimer)
+[![Latest release](https://img.shields.io/github/v/release/ryangalang/klyra?style=for-the-badge&labelColor=0d1117&color=ffffff)](https://github.com/ryangalang/klyra/releases)
+[![License](https://img.shields.io/github/license/ryangalang/klyra?style=for-the-badge&labelColor=0d1117&color=555555)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/ryangalang/klyra/total?style=for-the-badge&labelColor=0d1117&color=8b5cf6)](https://github.com/ryangalang/klyra/releases)
 
 <br/>
 
-<a href="https://fmhy.net/mobile#youtube-music" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/fmhy/cozy.svg" alt="Featured on FMHY" height="55"/></a>
-<a href="https://trendshift.io/repositories/177639?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-177639" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/177639/daily?language=Kotlin" alt="kushagrasinghx%2FBitChord | Trendshift" width="250" height="55"/></a>
-<a href="https://trendshift.io/repositories/177639?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-177639" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/177639/weekly?language=Kotlin" alt="kushagrasinghx%2FBitChord | Trendshift" width="250" height="55"/></a>
+[**Download**](#download) · [**Features**](#features) · [**Docs**](#documentation) · [**Disclaimer**](#disclaimer) · [**License**](#license)
+
+<br/>
 
 </div>
 
 > [!IMPORTANT]
-> BitChord is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
+> Klyra is an independent third-party music player and is not affiliated with, endorsed by, or connected to Google, YouTube, Spotify, or any other streaming platform. Use it at your own discretion.
 
 ---
 
 <div align="center">
 
-<img src="Banner.png" alt="BitChord banner" width="100%" />
+<img src="branding/klyra-banner.png" alt="Klyra visual showcase featuring Liquid Glass, Vinyl Turntable, Cassette Player, and Windows desktop player" width="100%" />
 
 <h1><a id="features"></a>Features</h1>
 
@@ -56,39 +37,33 @@ not this KLYRA preview.
   <tr>
     <td width="50%" valign="top">
 
-#### Playback
-- **Search, browse and play** anything available on YouTube Music.
-- **Hi-Res lossless audio** — FLAC/ALAC from a configured module source, with YouTube Music as fallback.
-- **Gapless playback with true crossfade**, adjustable 0–12s.
-- **Automix [Beta]** — DJ-style transitions with beat-matching and tempo-stretching.
-- **Offline downloads** — save tracks with embedded metadata.
-- **Local music library** integration.
-- **Background playback** via a proper foreground media session.
-- **Apple-like lyrics animation** — credit to [binimum](https://github.com/binimum/am-lyrics).
+#### Playback & Audio
+- **Streaming & local library** — play from YouTube Music, configured lossless sources, offline downloads, and local files.
+- **Gapless playback & crossfade** — adjustable 0–12s equal-power crossfade and smart IPv4 DNS fallback with dual-source race fetching.
+- **Smart track buffering** — optional full-track pre-cache toggle (*Settings → Playback*) for uninterrupted seeks.
+- **10-band ISO EQ & AutoEQ** — `31 Hz–16 kHz`, Bass Boost, Loudness contour, AutoEQ profile import, and per-device EQ memory.
+- **Audio pipeline & diagnostics** — codec, bitrate, sample rate, bit depth, and source indicator with secret-redacted error logs.
+- **Background playback & media controls** — foreground media session, sleep timer, playback speed (`0.5×–2.0×`), and Windows media keys.
 
-#### Connectivity & Accounts
-- **Sign in with your Google account** for personalized content.
-- **Spotify integration** — connect your account to play your playlists and Liked Songs.
-- **Discord Rich Presence** — in-app login, live track/artist/album and progress.
-- **Scrobbling** to Last.fm and ListenBrainz.
-- **Pluggable sources** — add, edit, test and health-check module sources.
+#### Library, Sync & Updates
+- **Smart playlists & duplicate detection** — Most Played, Recently Added, Top 50 This Month, Lossless Only, Downloaded Only, Never Played, and Favorites by Genre.
+- **Keep liked songs downloaded** — Wi-Fi-aware automatic offline retention with configurable storage cap.
+- **Cross-device cloud sync** — optional Klyra Supabase account sync for likes, playlists, and conflict-safe monthly Replay stats.
+- **In-app updates** — checks GitHub Releases automatically and manually from *Settings → About*, with SHA-256, package ID, version, and signing-certificate verification before install.
 
     </td>
     <td width="50%" valign="top">
 
-#### Experience
-- **Animated album canvas** — motion artwork on the now-playing screen.
-- **Word-synced lyrics** — word/syllable-level highlighting from multiple sources.
-- **Lyrics providers** — credit to [lrc.red](https://lrc.red), [BiniLyrics](https://github.com/binimum), [BetterLyrics](https://github.com/better-lyrics/better-lyrics), [PaxSenix](https://lyrics.paxsenix.org), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [SimpMusic](https://github.com/maxrave-dev/SimpMusic), [Unison](https://unison.boidu.dev), [Megalobiz](https://www.megalobiz.com), [KuGou](https://www.kugou.com), [LRCLIB](https://lrclib.net), [Musixmatch](https://www.musixmatch.com) and [Genius](https://genius.com).
-- **Dynamic, artwork-driven theming** — Material palette extracted from album art.
-- **Frosted-glass UI** — Telegram-style translucent bars via Haze, Material 3 theming.
+#### Liquid Glass Experience
+- **Liquid Glass (default)** — frosted translucent surfaces, dynamic artwork-driven mesh gradients, and smooth animations.
+- **Optional Now Playing styles** — switch anytime between **Liquid Glass**, **Vinyl Turntable**, and **Cassette Player** in *Settings → Appearance → Now Playing*.
+- **Immersive lock-screen player** — frosted backdrop with toggleable **Large Glass Clock** and **Compact Clock**, scrubber, and full transport controls.
+- **Home & Library refresh** — category filter chips on Home plus live search, filter chips (`All`, `Playlists`, `Albums`, `Artists`, `Pinned`), item count badge, and List ↔ Grid toggle on Library.
 
-#### Controls & Tweaks
-- **Per-network audio quality** — separate quality ceilings for Wi-Fi and mobile data.
-- **Playback speed control** (0.5×–2.0×) and **skip silence**.
-- **Sleep timer** — fixed presets or "stop after this track".
-- **System equalizer** integration.
-- **Stats for nerds** — codec, bit depth, sample rate, and more on the now-playing screen.
+#### Lyrics & Integrations
+- **Synchronized & word-level lyrics** — multi-provider lookup with `[bg:...]` background vocals, translation support, and manual LRCLIB search sheet.
+- **Accounts & scrobbling** — optional YouTube Music, Spotify playlist import, Last.fm, ListenBrainz (with persistent offline retry queue), Discord Rich Presence, Google Cast, and Android Auto.
+- **Performance optimizations** — draw-phase animations, paused canvas readback suppression, `O(log n)` lyric lookup, deduplicated desktop artwork cache, reusable audio decoder buffer, and debounced disk writes.
 
     </td>
   </tr>
@@ -102,30 +77,18 @@ not this KLYRA preview.
 
 <h1><a id="download"></a>Download</h1>
 
-<a href="https://github.com/kushagrasinghx/BitChord/releases" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
-<a href="https://github.com/kushagrasinghx/BitChord/releases" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/windows/cozy.svg" alt="Download for Windows" height="55"/></a>
+Grab the latest Android APK or Windows installer from the [**Klyra Releases**](https://github.com/ryangalang/klyra/releases) page:
 
-Grab the latest signed APK from the [Releases](https://github.com/kushagrasinghx/BitChord/releases) page. Sideloading requires enabling "Install unknown apps" for whichever app you download it with.
+| Platform | Asset | Notes |
+| --- | --- | --- |
+| **Android (ARM64)** | `Klyra-Android-arm64.apk` | Recommended for most modern Android phones |
+| **Android (Universal)** | `Klyra-Android-universal.apk` | Fallback for any CPU architecture |
+| **Android (ARMv7)** | `Klyra-Android-arm32.apk` | Older 32-bit Android devices |
+| **Android (x86_64)** | `Klyra-Android-x64-emulator.apk` | Emulators & x86_64 devices |
+| **Windows (Installer)** | `Klyra-Windows-x64-setup.exe` | Standard x64 installer |
+| **Windows (Portable)** | `Klyra-Windows-x64.zip` | Extract and run |
 
-For the Windows and Linux desktop app, see [DESKTOP.md](DESKTOP.md).
-
-</div>
-
----
-
-<div align="center">
-
-<h1><a id="contributing"></a>Contributing</h1>
-
-We welcome contributions to BitChord! Please review our [Contributing Guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before submitting a Pull Request.
-
-[**Contributing Guide**](CONTRIBUTING.md) · [**Code of Conduct**](CODE_OF_CONDUCT.md) · [**Maintainers**](MAINTAINERS.md) · [**Additional Docs**](ADDITIONAL.md)
-
-### Thanks to all contributors ❤
-
-<a href="https://github.com/kushagrasinghx/BitChord/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=kushagrasinghx/BitChord" />
-</a>
+Sideloading on Android requires enabling **Install unknown apps** for your browser or Klyra (for in-app updates). Verify downloads with `SHA256SUMS.txt` attached to each release.
 
 </div>
 
@@ -133,15 +96,9 @@ We welcome contributions to BitChord! Please review our [Contributing Guide](CON
 
 <div align="center">
 
-<h1><a id="support"></a>Support</h1>
+<h1><a id="documentation"></a>Documentation</h1>
 
-BitChord is free and always will be — if it's earned a spot in your rotation, you can chip in here:
-
-<a href="https://ko-fi.com/kushagrasinghx" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/donate/kofi-singular-alt/cozy.svg" alt="Support me on Ko-fi" height="55"/></a>
-<a href="https://paypal.me/kuxhagrasingh" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/donate/paypal-plural/cozy.svg" alt="Support us on PayPal" height="55"/></a>
-
-<br/>
-<img src="upi_support.jpg" alt="UPI Support" width="250" />
+[**Release Notes**](RELEASE_NOTES.md) · [**Klyra Overview**](KLYRA.md) · [**Build Guide**](KLYRA_BUILD.md) · [**Changes**](KLYRA_CHANGES.md) · [**Test Report**](KLYRA_TEST_REPORT.md) · [**Desktop Notes**](DESKTOP.md)
 
 </div>
 
@@ -151,12 +108,11 @@ BitChord is free and always will be — if it's earned a spot in your rotation, 
 
 <h1><a id="disclaimer"></a>Disclaimer & Legal Notice</h1>
 
-BitChord is an independent, community-driven third-party audio player and client. It is **not** associated with Google LLC, YouTube Music, Deezer, Telegram, or any of their parent companies.
+Klyra is an independent third-party audio player and client. It is **not** affiliated with Google LLC, YouTube Music, Spotify, Discord, or any of their parent companies.
 
-* **No Media Hosting:** BitChord does not host, upload, or store copyrighted music files. It operates strictly as an interface to scan local device storage or stream media directly from public, public-facing, or user-authenticated APIs.
-* **Fair Use & API Usage:** This software is created solely for personal research, educational, and fair-use purposes. The user is entirely responsible for ensuring their usage aligns with their local copyright laws and YouTube Terms of Service.
-* **No Ad-Blocking Guarantee:** While BitChord focuses on providing a clean listening environment, it does not guarantee permanent bypasses or modifications to commercial third-party platform conditions.
-* **Copyleft:** BitChord is free software under the GPLv3. The license does not let anyone forbid others from selling or redistributing copies, but any distribution must come with the Corresponding Source under the same license.
+* **No Media Hosting:** Klyra does not host, upload, or distribute copyrighted music files. It plays local files or streams media directly from user-configured or user-authenticated APIs.
+* **User Responsibility:** Users are responsible for complying with applicable copyright laws and third-party terms of service.
+* **Copyleft:** Klyra is free software distributed under the GNU GPLv3 along with its corresponding source code.
 
 </div>
 
@@ -164,8 +120,10 @@ BitChord is an independent, community-driven third-party audio player and client
 
 <div align="center">
 
-<h1><a id="license"></a>License</h1>
+<h1><a id="license"></a>License & Attribution</h1>
 
-This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) for full terms.
+
+Klyra is a modified GPLv3 derivative of [BitChord](https://github.com/kushagrasinghx/BitChord) and includes third-party open-source components and lyrics providers credited inside the app under *Settings → About → Open-source licenses*.
 
 </div>
