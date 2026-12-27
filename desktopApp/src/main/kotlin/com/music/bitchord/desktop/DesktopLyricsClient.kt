@@ -7,6 +7,8 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.withBackgroundVocals
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /** A track's lyrics and which provider they came from, by its label. */
@@ -61,21 +63,24 @@ object DesktopLyricsClient {
         song: Song,
         durationMs: Long = song.durationMillis(),
         only: String? = null,
-    ): Result<DesktopLyrics> {
+    ): Result<DesktopLyrics> = withContext(Dispatchers.IO) {
         val persistence = DesktopPersistence()
         // Off in Settings means no lookup at all rather than a lookup nobody sees.
         if (!persistence.boolean(KEY_SYNCED_LYRICS, true)) {
-            return Result.failure(IllegalStateException("Synced lyrics are switched off"))
+            return@withContext Result.failure(IllegalStateException("Synced lyrics are switched off"))
         }
         val configured = enabledSources(persistence.lyricsSourceOrder(), persistence.lyricsEnabledSources())
             .mapNotNull(::lyricsSourceNamed)
         val asked = only?.let(::lyricsSourceNamed)?.let(::listOf) ?: configured
         // Every source unticked is a state the listener can reach, and it means the same thing as
         // the feature being off.
-        if (asked.isEmpty()) return Result.failure(IllegalStateException("No lyrics sources are enabled"))
+        if (asked.isEmpty()) {
+            return@withContext Result.failure(IllegalStateException("No lyrics sources are enabled"))
+        }
 
         val cacheKey = "${song.videoId}|$durationMs|${only.orEmpty()}"
-        cache[cacheKey]?.takeIf { System.currentTimeMillis() - it.createdAt < CACHE_TTL_MS }?.let { return it.result }
+        cache[cacheKey]?.takeIf { System.currentTimeMillis() - it.createdAt < CACHE_TTL_MS }
+            ?.let { return@withContext it.result }
 
         // A downloaded or local file carries its own words; asking servers for a string already
         // on disk is a round trip, and it is why a download showed nothing offline.
@@ -100,7 +105,7 @@ object DesktopLyricsClient {
             }
         }
         cache[cacheKey] = Cached(System.currentTimeMillis(), result)
-        return result
+        result
     }
 
     /** The words inside the file this track plays from, when it plays from one. */

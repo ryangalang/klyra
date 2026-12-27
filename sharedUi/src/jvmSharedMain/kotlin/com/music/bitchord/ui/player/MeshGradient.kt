@@ -9,7 +9,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -114,10 +113,14 @@ fun MeshGradientBackground(
     // Each colour slot crossfades independently when the track (palette) changes,
     // unless "reduce animation" is on, in which case colours snap straight to target.
     val colorSpec: AnimationSpec<Color> = if (reduceAnimation || !animated) snap() else tween(1400)
+    // Keep the animated State objects and read them in the draw lambda. Reading
+    // `.value` during composition (the old `by`/`.value` form) recomposed this
+    // whole backdrop at 60fps for the full 1.4s crossfade on every track skip;
+    // read during draw and only the drawing is invalidated.
     val animatedColors = tuned.mapIndexed { index, color ->
-        animateColorAsState(color, colorSpec, label = "meshColor$index").value
+        animateColorAsState(color, colorSpec, label = "meshColor$index")
     }
-    val baseColor by animateColorAsState(tuned.first().dimmed(), colorSpec, label = "meshBase")
+    val baseColor = animateColorAsState(tuned.first().dimmed(), colorSpec, label = "meshBase")
 
     // Read in the draw lambda, not here: an Animatable read during draw
     // invalidates only the drawing, leaving composition out of the loop.
@@ -164,23 +167,21 @@ fun MeshGradientBackground(
                 scaleX = 1.3f
                 scaleY = 1.3f
             }
-            .background(baseColor)
             .then(if (reduceDynamicBlur) Modifier else Modifier.blur(blurRadius)),
     ) {
-        val anchors = listOf(
-            Offset(0.20f, 0.25f),
-            Offset(0.80f, 0.20f),
-            Offset(0.75f, 0.80f),
-            Offset(0.25f, 0.75f),
-        )
-        val speeds = listOf(1f, -0.7f, 0.85f, -1.15f)
+        // The base wash was a `.background(...)` on the modifier, which rebuilt
+        // the modifier chain on every animated frame. Drawn here instead, inside
+        // the same blurred layer, so only the draw is invalidated.
+        drawRect(color = baseColor.value)
+
         val drift = phase.value
 
-        animatedColors.forEachIndexed { index, color ->
-            val anchor = anchors[index]
+        animatedColors.forEachIndexed { index, colorState ->
+            val color = colorState.value
+            val anchor = MESH_ANCHORS[index]
             val center = Offset(
-                x = (anchor.x + 0.16f * cos(drift * speeds[index] + index * 1.7f)) * size.width,
-                y = (anchor.y + 0.16f * sin(drift * speeds[index] * 0.9f + index * 2.3f)) * size.height,
+                x = (anchor.x + 0.16f * cos(drift * MESH_SPEEDS[index] + index * 1.7f)) * size.width,
+                y = (anchor.y + 0.16f * sin(drift * MESH_SPEEDS[index] * 0.9f + index * 2.3f)) * size.height,
             )
             val radius = size.maxDimension * 0.62f
             drawCircle(
@@ -195,16 +196,23 @@ fun MeshGradientBackground(
         }
 
         // Gentle scrim so white text stays legible over bright art.
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.10f),
-                    Color.Black.copy(alpha = 0.38f),
-                ),
-            ),
-        )
+        drawRect(brush = MeshScrimBrush)
     }
 }
+
+private val MESH_ANCHORS = listOf(
+    Offset(0.20f, 0.25f),
+    Offset(0.80f, 0.20f),
+    Offset(0.75f, 0.80f),
+    Offset(0.25f, 0.75f),
+)
+private val MESH_SPEEDS = listOf(1f, -0.7f, 0.85f, -1.15f)
+private val MeshScrimBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.Black.copy(alpha = 0.10f),
+        Color.Black.copy(alpha = 0.38f),
+    ),
+)
 
 /**
  * Loads the artwork with Coil (software bitmap, thumbnail-sized) and pulls a

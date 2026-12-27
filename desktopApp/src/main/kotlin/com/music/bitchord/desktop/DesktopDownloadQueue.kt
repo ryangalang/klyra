@@ -144,12 +144,22 @@ object DesktopDownloadQueue {
                 onRunning(id, currentJob())
                 _active.update { it + (id to item.copy(state = DesktopDownloadState.Running(0f))) }
                 val result = runCatching {
+                    // The manager reports every 8KB read. Publishing each one made the whole
+                    // window recompose hundreds of times per track; coalesce to ~1% or 100ms.
+                    var lastFraction = -1f
+                    var lastEmitNanos = 0L
                     DesktopDownloadManager.download(item.song) { downloaded, total ->
                         val fraction = if (total != null && total > 0L) {
                             (downloaded.toDouble() / total).toFloat().coerceIn(0f, 1f)
                         } else {
                             0f
                         }
+                        val now = System.nanoTime()
+                        val advanced = fraction - lastFraction >= 0.01f
+                        val elapsed = now - lastEmitNanos >= 100_000_000L
+                        if (fraction == lastFraction || (!advanced && !elapsed)) return@download
+                        lastFraction = fraction
+                        lastEmitNanos = now
                         _active.update { current ->
                             // Only while it is still the running row: a cancel removes it, and
                             // putting it back here would resurrect a row nobody asked for.

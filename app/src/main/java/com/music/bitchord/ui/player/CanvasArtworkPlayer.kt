@@ -308,10 +308,23 @@ internal fun AndroidCanvasArtworkPlayer(
     // folded into the one above: that one is keyed on [rendered] so it fires
     // again on every fade-in, and this one only needs to start once a fade-in
     // has actually happened and then keep going for as long as it holds.
-    LaunchedEffect(rendered, refreshFrameEveryMs, frameCapturePx, clipAspect, contentMode, alignPortraitTop) {
+    LaunchedEffect(
+        rendered,
+        refreshFrameEveryMs,
+        frameCapturePx,
+        clipAspect,
+        contentMode,
+        alignPortraitTop,
+        foreground,
+        pausedForTransition,
+    ) {
         val interval = refreshFrameEveryMs ?: return@LaunchedEffect
+        // The paused/background player holds its last frame; reading it back
+        // every few seconds would wake the GPU->CPU path and a worker for a
+        // picture that cannot change. On resume the effect restarts and takes
+        // a fresh frame immediately.
+        if (!rendered || !foreground || pausedForTransition) return@LaunchedEffect
         Log.d(TAG, "periodic frame refresh started, interval=$interval")
-        if (!rendered) return@LaunchedEffect
         while (isActive) {
             delay(interval)
             val view = textureView ?: continue

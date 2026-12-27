@@ -94,6 +94,7 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
     private var outputBufferSamples = 0
     private var outputPlanes: PointerPointer<BytePointer>? = null
     private var scratch = ByteArray(0)
+    private var scratchBytes = 0
     private var samples = FloatArray(0)
 
     /** Set once the container is exhausted, so the drain runs exactly once. */
@@ -334,31 +335,38 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
     }
 
     /** The next block of PCM, or null at the end of the stream. */
-    fun read(): ByteArray? {
-        val context = codec ?: return null
-        val container = format ?: return null
-        val pkt = packet ?: return null
-        val decoded = frame ?: return null
+    fun read(): ByteArray? = if (nextBlock()) scratch.copyOf(scratchBytes) else null
+
+    /**
+     * Decodes the next non-empty block into [scratch]. The samples reader takes it straight from
+     * there, so decoding does not allocate a fresh array for every frame.
+     */
+    private fun nextBlock(): Boolean {
+        val context = codec ?: return false
+        val container = format ?: return false
+        val pkt = packet ?: return false
+        val decoded = frame ?: return false
 
         while (true) {
             // Whatever the decoder is already holding, before asking for more.
             val received = avcodec_receive_frame(context, decoded)
             if (received == 0) {
-                val block = convert(decoded) ?: return null
+                if (!convert(decoded)) return false
                 // Empty when the whole frame fell before a seek target; on to the next one.
-                if (block.isNotEmpty()) return block
+                if (scratchBytes > 0) return true
                 continue
             }
-            if (received == AVERROR_EOF) return null
+            if (received == AVERROR_EOF) return false
             // Every other negative means "not enough input yet".
-            if (!pump(container, pkt, context)) return null
+            if (!pump(container, pkt, context)) return false
         }
     }
 
     /** The next block as interleaved floats, or null at the end of the stream. */
     override fun readSamples(): FloatArray? {
-        val block = read() ?: return null
-        val count = block.size / 4
+        if (!nextBlock()) return null
+        val block = scratch
+        val count = scratchBytes / 4
         if (samples.size < count) samples = FloatArray(count)
         for (index in 0 until count) {
             val at = index * 4
@@ -391,15 +399,18 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
         return true
     }
 
-    private fun convert(decoded: AVFrame): ByteArray? {
-        val swr = resampler ?: return null
+    private fun convert(decoded: AVFrame): Boolean {
+        val swr = resampler ?: return false
         val target = outputFormat
         val capacity = swr_get_out_samples(swr, decoded.nb_samples()).coerceAtLeast(decoded.nb_samples())
         ensureOutputCapacity(capacity, target)
-        val planes = outputPlanes ?: return null
+        val planes = outputPlanes ?: return false
 
         val produced = swr_convert(swr, planes, capacity, decoded.data(), decoded.nb_samples())
-        if (produced <= 0) return ByteArray(0)
+        if (produced <= 0) {
+            scratchBytes = 0
+            return true
+        }
 
         val stamp = decoded.best_effort_timestamp().takeIf { it != AV_NOPTS_VALUE } ?: decoded.pts()
         val frameUs = if (stamp != AV_NOPTS_VALUE) {
@@ -424,15 +435,19 @@ internal class DesktopAudioDecoder : DesktopSampleSource {
                 if (skip < produced) trimBeforeUs = null
             }
         }
-        if (skip >= produced) return ByteArray(0)
+        if (skip >= produced) {
+            scratchBytes = 0
+            return true
+        }
 
         val bytes = (produced - skip) * target.frameBytes
         if (scratch.size < bytes) scratch = ByteArray(bytes)
-        val buffer = outputBuffer ?: return null
+        val buffer = outputBuffer ?: return false
         buffer.position(skip.toLong() * target.frameBytes)
         buffer.limit(produced.toLong() * target.frameBytes)
         buffer.get(scratch, 0, bytes)
-        return scratch.copyOf(bytes)
+        scratchBytes = bytes
+        return true
     }
 
     private fun ensureOutputCapacity(samples: Int, target: DesktopPcmFormat) {

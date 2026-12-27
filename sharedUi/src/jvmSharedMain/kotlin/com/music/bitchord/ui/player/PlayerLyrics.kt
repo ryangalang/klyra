@@ -400,7 +400,7 @@ private class ScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
  * nor the drift is what you want to be reading against.
  */
 private fun scrollLead(lines: List<LyricLine>, positionMs: Long): Long {
-    val current = lines.indexOfLast { it.timeMs <= positionMs }
+    val current = lastLineAtOrBefore(lines, positionMs)
     // Before the first line's own timestamp there is no current line to
     // measure a run-up from. [indexOfLast] answers -1 there, and the guard
     // below does not catch it: `current + 1` is 0, which is a perfectly real
@@ -2536,7 +2536,7 @@ private fun CurrentLyricLine(
     val clock = rememberLyricClock(trackKey, playhead, isPlaying)
 
     val index by remember(lines) {
-        derivedStateOf { lines.indexOfLast { it.timeMs <= clock.longValue } }
+        derivedStateOf { lastLineAtOrBefore(lines, clock.longValue) }
     }
     val current = lines.getOrNull(index)
     // Before the first line, and through instrumental breaks, show the note.

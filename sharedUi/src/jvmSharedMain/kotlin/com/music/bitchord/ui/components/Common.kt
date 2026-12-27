@@ -5,6 +5,7 @@ import com.music.bitchord.ui.AppUiHost
 import com.music.bitchord.ui.AppUi
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,6 +69,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -652,9 +656,13 @@ val PlayingAccent = Color(0xFFFB4A62)
 
 @Composable
 fun SearchPlayingBars(modifier: Modifier = Modifier) {
-    val heights = listOf(0.38f, 0.78f, 0.52f).mapIndexed { index, minimum ->
-        val transition = rememberInfiniteTransition(label = "search playing bar $index")
-        val height by transition.animateFloat(
+    // One transition for all three bars instead of one per bar, and the heights
+    // are read in the draw phase: the badge no longer recomposes and relayouts
+    // three boxes at display refresh rate for as long as a song plays.
+    val transition = rememberInfiniteTransition(label = "search playing bars")
+    val heights = List(3) { index ->
+        val minimum = SEARCH_BAR_MINIMUMS[index]
+        transition.animateFloat(
             initialValue = minimum,
             targetValue = 1f - (index * 0.12f),
             animationSpec = infiniteRepeatable(
@@ -668,7 +676,6 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
             ),
             label = "search bar height $index",
         )
-        height
     }
     // The plate is a fixed square so only the bars move, never the box around them.
     Box(
@@ -678,23 +685,24 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
             .background(Color.Black.copy(alpha = 0.52f)),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.height(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            heights.forEach { height ->
-                Box(
-                    Modifier
-                        .width(3.dp)
-                        .height(14.dp * height)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White),
+        Canvas(Modifier.width(13.dp).height(14.dp)) {
+            val barWidth = 3.dp.toPx()
+            val gap = 2.dp.toPx()
+            val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+            heights.forEachIndexed { index, height ->
+                val barHeight = size.height * height.value
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(index * (barWidth + gap), size.height - barHeight),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = corner,
                 )
             }
         }
     }
 }
+
+private val SEARCH_BAR_MINIMUMS = listOf(0.38f, 0.78f, 0.52f)
 
 /**
  * The mark on a row whose track is already on disk.

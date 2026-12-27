@@ -1669,6 +1669,12 @@ private fun ShimmerText(
         label = "lossless-shimmer-progress",
     )
     val baseColor = Color.White.copy(alpha = baseAlpha)
+    // Constant across the whole sweep; only the gradient's start/end move per
+    // frame. Kept out of the draw lambda so the stops are not re-allocated 60
+    // times a second for the length of a lossless track.
+    val colorStops = remember(baseColor) {
+        arrayOf(0f to baseColor, 0.5f to Color.White, 1f to baseColor)
+    }
     // The glyphs are laid out and drawn once, in plain white, and the moving
     // band is painted over them in the draw phase with SrcIn — which keeps the
     // glyphs' coverage and takes the gradient's colour, the same pixels a
@@ -1690,7 +1696,7 @@ private fun ShimmerText(
                 val center = -band + progress.value * (width + 2 * band)
                 drawRect(
                     brush = Brush.linearGradient(
-                        colorStops = arrayOf(0f to baseColor, 0.5f to Color.White, 1f to baseColor),
+                        colorStops = colorStops,
                         start = Offset(center - band, 0f),
                         end = Offset(center + band, 0f),
                     ),

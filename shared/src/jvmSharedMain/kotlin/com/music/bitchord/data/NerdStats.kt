@@ -39,7 +39,10 @@ enum class TelemetryProvenance {
  */
 object NerdStats {
 
-    class Snapshot(
+    // A data class so MutableStateFlow's equality check conflates identical
+    // 5-second progress reports instead of emitting a new identity every tick
+    // and recomposing every consumer of [current].
+    data class Snapshot(
         val mimeType: String?,
         val bitrateKbps: Int?,
         val sampleRateHz: Int?,

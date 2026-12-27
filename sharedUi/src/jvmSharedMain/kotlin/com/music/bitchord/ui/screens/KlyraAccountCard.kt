@@ -6,12 +6,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.klyra.shared.KlyraAccount
 
 /** Shared account controls; both platforms use the original Klyra Supabase protocol. */
 @Composable
 fun KlyraAccountCard(modifier: Modifier = Modifier) {
-    val state by KlyraAccount.state.collectAsState()
+    val state by KlyraAccount.state.collectAsStateWithLifecycle()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var signUp by remember { mutableStateOf(false) }

@@ -7,16 +7,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.decodeToImageBitmap
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Decoded artwork, kept to a budget.
@@ -45,15 +48,28 @@ internal object DesktopArtworkCache {
     /** Everything held, dropped — what the Storage settings' "Clear image cache" does. */
     fun clear() = images.clear()
 
+    /** The same URL asked for by several rows at once is fetched and decoded once. */
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
+
     suspend fun load(url: String?): ImageBitmap? {
         if (url.isNullOrBlank()) return null
         images.get(url)?.let { return it }
-        return runCatching {
-            URI(url).toURL().openConnection().apply {
-                connectTimeout = 10_000
-                readTimeout = 10_000
-            }.getInputStream().use { stream -> stream.readBytes().decodeToImageBitmap() }
-        }.getOrNull()?.also { images.put(url, it) }
+        val pending = CompletableDeferred<ImageBitmap?>()
+        inFlight.putIfAbsent(url, pending)?.let { return it.await() }
+        var loaded: ImageBitmap? = null
+        try {
+            loaded = runCatching {
+                URI(url).toURL().openConnection().apply {
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                }.getInputStream().use { stream -> stream.readBytes().decodeToImageBitmap() }
+            }.getOrNull()
+            if (loaded != null) images.put(url, loaded)
+            return loaded
+        } finally {
+            inFlight.remove(url, pending)
+            pending.complete(loaded)
+        }
     }
 }
 
@@ -72,11 +88,12 @@ fun DesktopArtwork(
             DesktopArtworkCache.load(sized)
         }
     }
-    if (bitmap == null) {
+    val painter = remember(bitmap) { bitmap?.let(::BitmapPainter) }
+    if (painter == null) {
         Box(modifier.background(Color(0xFF2B2B35)))
     } else {
         Image(
-            painter = BitmapPainter(bitmap!!),
+            painter = painter,
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier = modifier,

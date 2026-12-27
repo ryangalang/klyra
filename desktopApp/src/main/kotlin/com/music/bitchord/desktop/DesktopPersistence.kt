@@ -12,11 +12,8 @@ import java.util.prefs.Preferences
 
 /** Small OS-backed store for desktop state; no Android Context is required. */
 class DesktopPersistence {
-    internal val preferences = Preferences.userRoot().node("app.klyra.foundation.desktop")
-    private val sourceJson = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    internal val preferences: Preferences get() = sharedPreferences
+    private val sourceJson: Json get() = sharedSourceJson
 
     fun likedIds(): Set<String> = readLines(KEY_LIKED_IDS).toSet()
 
@@ -294,6 +291,14 @@ class DesktopPersistence {
         runCatching { String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8) }.getOrDefault("")
 
     private companion object {
+        /** One node for the whole process: every DesktopPersistence shares it. */
+        val sharedPreferences: Preferences by lazy {
+            Preferences.userRoot().node("app.klyra.foundation.desktop")
+        }
+        val sharedSourceJson: Json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
         const val KEY_LIKED_IDS = "liked_ids"
         const val KEY_DISLIKED_IDS = "disliked_ids"
         const val KEY_HISTORY = "history"

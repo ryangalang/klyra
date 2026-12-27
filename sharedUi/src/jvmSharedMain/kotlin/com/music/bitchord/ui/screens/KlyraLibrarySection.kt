@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.klyra.shared.*
 import com.music.bitchord.data.library.LibraryTrackMeta
 import com.music.bitchord.data.library.SearchFilterCriteria
@@ -17,7 +18,7 @@ import java.util.UUID
 
 @Composable
 fun KlyraLibrarySection(onPlay: (ShelfItem) -> Unit, onDownload: ((List<com.music.bitchord.data.model.Song>, String, String) -> Unit)? = null) {
-    val state by KlyraAccount.state.collectAsState()
+    val state by KlyraAccount.state.collectAsStateWithLifecycle()
     val tracks = remember(state.records) { state.records.filter { it.kind == "track" }.mapNotNull { runCatching { JsonCodec.decodeFromString<Track>(it.payload) }.getOrNull() }.associateBy { it.id } }
     val favorites = remember(state.records, tracks) {
         state.records.filter { it.kind == "like" }.mapNotNull { tracks[it.payload] }

@@ -186,6 +186,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -411,7 +412,6 @@ private const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L
 /** The phone's dark scheme, which the shared pages are drawn against. */
 internal fun desktopColorScheme() = com.music.bitchord.ui.theme.klyraColors(dark = true)
 
-@Composable
 internal fun desktopTypography(): Typography {
     val klyraSans = FontFamily.SansSerif
     val defaults = Typography()
@@ -567,7 +567,11 @@ fun BitChordDesktopApp() {
     var downloads by remember { mutableStateOf(persistence.downloads()) }
     var localSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     val downloadQueue by DesktopDownloadQueue.active.collectAsState()
-    val downloadInProgress = downloadQueue.filterValues { it.state !is DesktopDownloadState.Failed }.keys
+    val downloadInProgress by remember {
+        derivedStateOf {
+            downloadQueue.filterValues { it.state !is DesktopDownloadState.Failed }.keys
+        }
+    }
     var playlists by remember { mutableStateOf(persistence.playlists()) }
     var statsRevision by remember { mutableStateOf(0L) }
     var replayPeriod by remember { mutableStateOf(DesktopReplayPeriod.ALL_TIME) }
@@ -617,6 +621,24 @@ fun BitChordDesktopApp() {
     }
     var playbackSpeed by remember { mutableStateOf(persistence.string("playback_speed", "1.0").toFloatOrNull() ?: 1.0f) }
     var volume by remember { mutableStateOf(persistence.string("volume", "1.0").toFloatOrNull()?.coerceIn(0.0f, 1.0f) ?: 1.0f) }
+    var volumeSaveJob by remember { mutableStateOf<Job?>(null) }
+    // Dragging the slider or scrolling the wheel fires dozens of changes a second; write once it
+    // settles instead of on every tick.
+    fun saveVolume(value: Float) {
+        volumeSaveJob?.cancel()
+        volumeSaveJob = scope.launch {
+            delay(300L)
+            withContext(Dispatchers.IO) { persistence.saveString("volume", value.toString()) }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (volumeSaveJob?.isActive == true) {
+                volumeSaveJob?.cancel()
+                runCatching { persistence.saveString("volume", volume.toString()) }
+            }
+        }
+    }
     var crossfadeSeconds by remember { mutableStateOf(persistence.string("crossfade_seconds", "0").toIntOrNull()?.coerceIn(0, 12) ?: 0) }
     var downloadQuality by remember { mutableStateOf(persistence.string("download_quality", "LOSSLESS")) }
     var trayIconEnabled by remember { mutableStateOf(persistence.boolean("tray_icon", true)) }
@@ -1567,7 +1589,7 @@ fun BitChordDesktopApp() {
             },
             onVolumeChanged = { value ->
                 volume = value.toFloat().coerceIn(0.0f, 1.0f)
-                persistence.saveString("volume", volume.toString())
+                saveVolume(volume)
             },
             onSeek = { positionMs ->
                 if (!DesktopListenTogether.state.value.controlsLocked) {
@@ -1851,7 +1873,9 @@ fun BitChordDesktopApp() {
                 val threshold = snapshot.durationMs.takeIf { it > 0L }?.let { minOf(it / 2L, SCROBBLE_THRESHOLD_MS) }
                     ?: SCROBBLE_THRESHOLD_MS
                 val reachedThreshold = !countedAsPlay && position >= threshold
-                DesktopListeningStats.record(snapshot.song, delta, reachedThreshold)
+                withContext(Dispatchers.IO) {
+                    DesktopListeningStats.record(snapshot.song, delta, reachedThreshold)
+                }
                 if (reachedThreshold) {
                     countedAsPlay = true
                     statsCountedSongs = statsCountedSongs + songId
@@ -2740,7 +2764,7 @@ fun BitChordDesktopApp() {
         DesktopPlayerHost.volumeLevel.value = volume
         DesktopPlayerHost.onVolumeChange = {
             volume = it
-            persistence.saveString("volume", it.toString())
+            saveVolume(it)
         }
     }
 
@@ -2835,9 +2859,11 @@ fun BitChordDesktopApp() {
         partySyncHolder[0]?.onLocalIntent()
     }
 
+    val desktopColorScheme = remember { desktopColorScheme() }
+    val desktopTypography = remember { desktopTypography() }
     MaterialTheme(
-        colorScheme = desktopColorScheme(),
-        typography = desktopTypography(),
+        colorScheme = desktopColorScheme,
+        typography = desktopTypography,
     ) {
         DesktopNativeCaption(DesktopBackground, MaterialTheme.colorScheme.onBackground)
         CompositionLocalProvider(
@@ -2931,7 +2957,7 @@ fun BitChordDesktopApp() {
                         onOpenNowPlaying = { overlays.nowPlaying = true },
                         onVolumeChange = {
                             volume = it
-                            persistence.saveString("volume", it.toString())
+                            saveVolume(it)
                         },
                         onOpenAudioOutput = { overlays.audioOutput = true },
                         // A second click on the same button puts the column away, as in Apple Music.
