@@ -228,7 +228,7 @@ fun SongActionsSheet(
         // a substituted copy, the other for a track held on YouTube's own —
         // and between them they are the whole of the choice, which is why they
         // sit in the same place under the same divider.
-        if (onRollbackToOriginal != null || onUpgradeQuality != null || onToggleAudioVersion != null) {
+        if (onRollbackToOriginal != null || onUpgradeQuality != null || onToggleAudioVersion != null || onNowPlayingLayout != null) {
             (onRollbackToOriginal ?: onUpgradeQuality)?.let {
                 ActionRow(
                     icon = if (onRollbackToOriginal != null) {
@@ -257,6 +257,14 @@ fun SongActionsSheet(
                     label = stringResource(
                         if (isAudioVersion) R.string.convert_to_video else R.string.convert_to_audio,
                     ),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onNowPlayingLayout?.let {
+                ActionRow(
+                    icon = Icons.Rounded.Album,
+                    label = "Now Playing Layout",
                     accent = palette.accent,
                     onClick = it,
                 )
@@ -352,14 +360,6 @@ fun SongActionsSheet(
             ActionRow(
                 icon = Icons.Rounded.Tune,
                 label = stringResource(R.string.lyrics_offset),
-                accent = palette.accent,
-                onClick = it,
-            )
-        }
-        onNowPlayingLayout?.let {
-            ActionRow(
-                icon = Icons.Rounded.Album,
-                label = "Now Playing Layout",
                 accent = palette.accent,
                 onClick = it,
             )

@@ -104,7 +104,7 @@ private const val LANDSCAPE_PANE_FADE_OUT_MS = 140
 internal enum class PlayerPane { Main, Lyrics, Queue }
 
 /** The landscape sleeve's corner radius, at rest. */
-internal val LANDSCAPE_ART_CORNER = 10.dp
+internal val LANDSCAPE_ART_CORNER = 12.dp
 
 /** The landscape sleeve's shape at rest, for a caller with no docking to do. */
 private val LandscapeArtShape = RoundedCornerShape(LANDSCAPE_ART_CORNER)
@@ -301,7 +301,7 @@ internal fun LandscapeArtwork(
                 // Only cast once there is a picture: on the flat placeholder
                 // tile a shadow reads as a second, darker square.
                 .graphicsLayer {
-                    shadowElevation = if (casts) 14.dp.toPx() * shadowFraction() else 0f
+                    shadowElevation = if (casts) 18.dp.toPx() * shadowFraction() else 0f
                     shape = sleeveShape()
                     // As `.shadow` did: it clips only when it casts.
                     clip = casts
@@ -446,7 +446,7 @@ internal fun LandscapeCredits(
                         artistCredits(song.artist, song.artists, song.artistId)
                     },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.W500),
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = Color.White.copy(alpha = 0.64f),
                     // A title that's also scrolling gets to go first — starting
                     // together reads as clutter, so the artist waits a beat.
                     startDelayMillis = if (titleOverflowing) MARQUEE_ARTIST_STAGGER_MS else 0L,

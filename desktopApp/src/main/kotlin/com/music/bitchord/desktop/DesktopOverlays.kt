@@ -44,7 +44,7 @@ internal class DesktopOverlays {
     var signIn by mutableStateOf(false)
 
     /** The column beside the page with the lyrics or the queue in it, or none. */
-    var sidePanel by mutableStateOf<DesktopSidePanel?>(null)
+    var sidePanel by mutableStateOf<DesktopSidePanel?>(DesktopSidePanel.QUEUE)
 
     /** Opens [panel] in the column, or puts the column away if [panel] is what it already shows. */
     fun toggleSidePanel(panel: DesktopSidePanel) {

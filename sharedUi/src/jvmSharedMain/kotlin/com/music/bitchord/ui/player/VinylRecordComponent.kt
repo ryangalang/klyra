@@ -343,30 +343,5 @@ fun VinylRecordComponent(
                 }
             }
         }
-
-        // Compact "33⅓ RPM" Liquid Glass pill near lower edge of the vinyl
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 18.dp, bottom = 14.dp)
-                .liquidGlass(
-                    shape = RoundedCornerShape(50),
-                    hazeState = hazeState,
-                    blurRadius = 20.dp,
-                    tintAlpha = 0.50f,
-                    borderAlpha = 0.30f,
-                    elevation = 6.dp,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                )
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-        ) {
-            Text(
-                text = "33⅓ RPM",
-                color = Color.White.copy(alpha = 0.90f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp,
-            )
-        }
     }
 }

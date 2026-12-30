@@ -6,6 +6,15 @@ import com.music.bitchord.ui.components.ShelfRowChrome
 import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.ui.input.pointer.isBackPressed
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -328,9 +337,9 @@ import org.jetbrains.compose.resources.painterResource
  */
 internal val DesktopPageGutter = PAGE_GUTTER
 
-internal val DesktopBackground = com.music.bitchord.ui.theme.klyraColors(dark = true).background
-internal val DesktopSurface = com.music.bitchord.ui.theme.klyraColors(dark = true).surface
-private val DesktopSurfaceRaised = Color(0xFF1C1C1E)
+internal val DesktopBackground = DesktopShellBg
+internal val DesktopSurface = DesktopSidebarBg
+private val DesktopSurfaceRaised = Color(0xFF1E1A1D)
 internal val DesktopGlass = Color(0x661C1C1E)
 internal val DesktopGlassStrong = Color(0xCC0D0D0F)
 
@@ -475,14 +484,25 @@ fun BitChordDesktopApp() {
     var personalPositionStash by remember { mutableStateOf(0L) }
     var personalPlayingStash by remember { mutableStateOf(false) }
     val persistence = remember { DesktopPersistence() }
-    var availableUpdate by remember { mutableStateOf<DesktopUpdateChecker.UpdateInfo?>(null) }
+    val updateAvailable by DesktopUpdateChecker.available.collectAsState()
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var dismissedUpdateVersion by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
-            DesktopUpdateChecker.check()?.let { availableUpdate = it }
+            val found = DesktopUpdateChecker.check(userInitiated = false)
+            if (found != null && found.version != dismissedUpdateVersion) {
+                showUpdateDialog = true
+            }
             kotlinx.coroutines.delay(6 * 60 * 60 * 1000L)
         }
     }
-    availableUpdate?.let { update -> DesktopUpdateDialog(update) { availableUpdate = null } }
+    val activeUpdate = updateAvailable
+    if (showUpdateDialog && activeUpdate != null) {
+        DesktopUpdateDialog(activeUpdate) {
+            dismissedUpdateVersion = activeUpdate.version
+            showUpdateDialog = false
+        }
+    }
     var destination by remember { mutableStateOf(DesktopDestination.LISTEN_NOW) }
     var query by remember { mutableStateOf("") }
     var searchFilter by remember { mutableStateOf(SearchFilter.ALL) }
@@ -2884,6 +2904,13 @@ fun BitChordDesktopApp() {
                 modifier = Modifier.onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent false
                     when (event.key) {
+                        Key.K -> if (event.isCtrlPressed || event.isMetaPressed) {
+                            selectDestination(DesktopDestination.SEARCH)
+                            searchFocusRequested = true
+                            true
+                        } else {
+                            false
+                        }
                         Key.MediaPlayPause -> {
                             if (selectedSong != null) togglePlayPauseFromUser()
                             true
@@ -2934,6 +2961,9 @@ fun BitChordDesktopApp() {
                         song = selectedSong,
                         isPlaying = playback.isPlaying,
                         isLoading = playback.isLoading,
+                        liked = selectedSong?.videoId in likedIds,
+                        downloaded = selectedSong?.let { s -> downloads.any { it.videoId == s.videoId } } == true,
+                        downloadInProgress = selectedSong?.videoId in downloadInProgress,
                         previousEnabled = liveQueue.hasPrevious ||
                             playerPosition.positionMs > BACK_RESTARTS_AFTER_MS,
                         progress = if (playback.durationMs > 0L) {
@@ -2949,6 +2979,8 @@ fun BitChordDesktopApp() {
                         onPlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
                         onPrevious = ::playPrevious,
                         onNext = ::playNext,
+                        onToggleLike = { selectedSong?.let(::toggleLike) },
+                        onDownload = { selectedSong?.let(::downloadSong) },
                         onShuffleChange = ::setShuffle,
                         onRepeatModeChange = {
                             repeatMode = it
@@ -2976,21 +3008,52 @@ fun BitChordDesktopApp() {
                         compact = compact,
                         destination = destination,
                         settingsOpen = overlays.settingsPage != null,
+                        replayOpen = overlays.replay,
+                        likedCount = likedIds.size,
+                        downloadedCount = downloads.size,
                         accountPlaylists = sidebarAccountPlaylists,
                         localPlaylists = playlists,
                         openedCollectionId = openedCollection?.browseId,
-                        query = query,
-                        onQueryChange = { text ->
-                            editQuery(text)
-                            if (destination != DesktopDestination.SEARCH || overlays.settingsPage != null) {
-                                selectDestination(DesktopDestination.SEARCH)
-                            }
-                        },
-                        onSearch = ::search,
                         onDestinationSelected = ::selectDestination,
                         onOpenAccountPlaylist = { openShelfItem(it, PLAYLISTS_SHELF) },
                         onOpenLocalPlaylist = ::openPlaylist,
+                        onOpenLikedSongs = {
+                            val lm = sidebarAccountPlaylists.firstOrNull { it.browseId == "LM" }
+                            if (lm != null) {
+                                openShelfItem(lm, PLAYLISTS_SHELF)
+                            } else {
+                                openCollection("LM", BrowseItem("LM", "Liked songs", "${likedIds.size} songs", null, BrowseType.PLAYLIST))
+                            }
+                        },
+                        onNewPlaylist = { overlays.playlistDialog = true },
+                        onOpenReplay = {
+                            overlays.settingsPage = null
+                            openedCollection = null
+                            openedArtist = null
+                            overlays.replay = true
+                        },
                         onOpenSettings = ::openSettings,
+                    )
+                },
+                topSearchBar = {
+                    DesktopHeaderSearchBar(
+                        query = query,
+                        onQueryChange = { text ->
+                            editQuery(text)
+                            if (destination != DesktopDestination.SEARCH || overlays.settingsPage != null || overlays.replay) {
+                                selectDestination(DesktopDestination.SEARCH)
+                            }
+                        },
+                        onSearch = {
+                            if (destination != DesktopDestination.SEARCH || overlays.settingsPage != null || overlays.replay) {
+                                selectDestination(DesktopDestination.SEARCH)
+                            }
+                            search()
+                        },
+                        canGoBack = navHistory.isNotEmpty(),
+                        onBack = ::goBack,
+                        accountAvatar = activeAccount?.avatar ?: activeAccount?.profiles?.firstOrNull()?.avatar,
+                        onOpenAccounts = { DesktopTrackLog.log("accounts: opening the switcher"); overlays.accounts = true },
                         focusSearch = searchFocusRequested,
                         onSearchFocused = { searchFocusRequested = false },
                     )
@@ -3009,14 +3072,18 @@ fun BitChordDesktopApp() {
                 },
                 trailing = { panelWidth ->
                     val current = selectedSong
+                    val shownPanel = when (overlays.sidePanel) {
+                        DesktopSidePanel.QUEUE -> DesktopSidePanel.QUEUE
+                        DesktopSidePanel.LYRICS -> if (current != null) DesktopSidePanel.LYRICS else null
+                        null -> null
+                    }
                     DesktopSidePanelColumn(
                         width = panelWidth,
-                        panel = overlays.sidePanel.takeIf { current != null },
+                        panel = shownPanel,
                         onClose = { overlays.sidePanel = null },
                     ) { which ->
-                        if (current == null) return@DesktopSidePanelColumn
                         when (which) {
-                            DesktopSidePanel.LYRICS -> LyricsSidePanel(
+                            DesktopSidePanel.LYRICS -> if (current != null) LyricsSidePanel(
                                 song = current,
                                 isPlaying = playback.isPlaying,
                                 position = playerPosition,
@@ -3028,13 +3095,13 @@ fun BitChordDesktopApp() {
                                 onSeek = ::seekPlayer,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            DesktopSidePanel.QUEUE -> QueueSidePanel(
+                            DesktopSidePanel.QUEUE -> DesktopQueuePanel(
                                 queue = liveQueue.songs,
                                 queueIndex = liveQueue.index,
                                 autoplayEnabled = DesktopAutoplay.enabled(partyState, autoplay),
+                                onAutoplayChange = ::setAutoplay,
                                 onJumpTo = ::playQueueIndex,
                                 onRemove = ::removeFromQueue,
-                                onMove = ::moveInQueue,
                                 onClear = ::clearQueue,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -3599,6 +3666,7 @@ fun BitChordDesktopApp() {
                                     },
                                     onOpenIntegrations = { overlays.settingsPage = DesktopSettingsPage.INTEGRATIONS },
                                     onOpenLicenses = { overlays.settingsPage = DesktopSettingsPage.LICENSES },
+                                    onShowUpdate = { showUpdateDialog = true },
                                 )
                                 DesktopSettingsPage.EQUALIZER -> DesktopEqualizerDialog(onDismiss = ::goBack)
                                 DesktopSettingsPage.AUDIO_OUTPUT -> DesktopAudioOutputDialog(onDismiss = ::goBack)
@@ -3718,23 +3786,30 @@ fun BitChordDesktopApp() {
                             downloadInProgress = downloadInProgress,
                             contentPadding = contentPadding,
                         )
-                        destination == DesktopDestination.LISTEN_NOW -> HomeScreen(
+                        destination == DesktopDestination.LISTEN_NOW -> DesktopHomeScreen(
                             state = homeState,
                             listState = homeListState,
-                            onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
-                            onRetry = ::loadHome,
-                            refreshing = false,
-                            onRefresh = ::loadHome,
-                            pullState = rememberPullToRefreshState(),
-                            contentPadding = sharedPagePadding,
-                            title = null,
-                            signedIn = youtubeSignedIn,
-                            onSignIn = { overlays.accounts = true },
-                            onItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
-                            onLoadMore = ::loadMoreHome,
+                            history = remoteHistory.ifEmpty { history },
+                            currentSong = selectedSong,
+                            isPlaying = playback.isPlaying,
+                            progress = if (playback.durationMs > 0L) {
+                                (playerPosition.positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else 0f,
+                            positionMs = playerPosition.positionMs,
+                            durationMs = playback.durationMs,
                             loadingMore = homeLoadingMore,
-                            recentlyPlayedLoading = homeRecentsLoading,
-                            leadHero = false,
+                            signedIn = youtubeSignedIn,
+                            contentPadding = sharedPagePadding,
+                            onPlaySong = { song ->
+                                playSong(song, source = DesktopQueueSource("Home", PlaybackSourceType.HOME))
+                            },
+                            onTogglePlayPause = { if (selectedSong != null) togglePlayPauseFromUser() },
+                            onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
+                            onItemMore = ::openMenu,
+                            onOpenArtist = ::openArtist,
+                            onLoadMore = ::loadMoreHome,
+                            onRetry = ::loadHome,
+                            onSignIn = { overlays.accounts = true },
                         )
                         destination == DesktopDestination.EXPLORE && selectedMoodGenre != null -> Column(Modifier.fillMaxSize()) {
                             MoodGenrePlaylistsScreen(
@@ -3966,82 +4041,272 @@ fun BitChordDesktopApp() {
 @Composable
 private fun DesktopTopBar(
     compact: Boolean, song: Song?, isPlaying: Boolean, isLoading: Boolean,
+    liked: Boolean, downloaded: Boolean, downloadInProgress: Boolean,
     previousEnabled: Boolean, progress: Float, durationMs: Long,
     onSeekFraction: (Float) -> Unit, volume: Float, shuffle: Boolean,
     repeatMode: DesktopRepeatMode, onPlayPause: () -> Unit, onPrevious: () -> Unit,
-    onNext: () -> Unit, onShuffleChange: (Boolean) -> Unit,
+    onNext: () -> Unit, onToggleLike: () -> Unit, onDownload: () -> Unit,
+    onShuffleChange: (Boolean) -> Unit,
     onRepeatModeChange: (DesktopRepeatMode) -> Unit, onOpenNowPlaying: () -> Unit,
     onVolumeChange: (Float) -> Unit, onOpenAudioOutput: () -> Unit,
     onOpenLyrics: () -> Unit, onOpenQueue: () -> Unit, sidePanel: DesktopSidePanel?,
     accountAvatar: String?, onOpenAccounts: () -> Unit, canGoBack: Boolean, onBack: () -> Unit,
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
-    fun time(value: Long): String = "%d:%02d".format(value / 60_000, value / 1000 % 60)
+    fun time(value: Long): String = "%d:%02d".format((value / 60_000L).coerceAtLeast(0L), (value / 1000L % 60L).coerceAtLeast(0L))
     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
-    val playerShape = RoundedCornerShape(20.dp)
-    Column(Modifier.fillMaxWidth()
-        .then(if (liquidGlass) Modifier.padding(start = 8.dp, end = 12.dp, bottom = 12.dp)
-            .clip(playerShape).desktopBarGlass(playerShape)
-        else Modifier.background(MaterialTheme.colorScheme.surface))
-        .padding(horizontal = 18.dp, vertical = 10.dp)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.weight(1f).clickable(enabled = song != null, onClick = onOpenNowPlaying), verticalAlignment = Alignment.CenterVertically) {
-                DesktopArtwork(song?.thumbnailUrl, Modifier.size(50.dp).clip(RoundedCornerShape(6.dp)), px = ROW_ART_PX)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(song?.title ?: "Klyra", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song?.artist ?: "Every song, a little closer.", color = DesktopSecondary,
-                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val playerShape = RoundedCornerShape(18.dp)
+    val barBg = if (liquidGlass) Modifier.padding(start = 8.dp, end = 12.dp, bottom = 10.dp).clip(playerShape).desktopBarGlass(playerShape)
+        else Modifier.background(Color(0xFF0E0C0E))
+    Column(Modifier.fillMaxWidth().then(barBg)) {
+        if (!liquidGlass) HorizontalDivider(color = DesktopCardBorder)
+        Row(
+            Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Left: artwork + title/artist + heart + download
+            Row(
+                Modifier.weight(1f).clickable(enabled = song != null, onClick = onOpenNowPlaying),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DesktopArtwork(song?.thumbnailUrl, Modifier.size(48.dp).clip(RoundedCornerShape(7.dp)), px = ROW_ART_PX)
+                Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                    Text(
+                        song?.title ?: "Nothing playing",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        song?.artist ?: "Pick a song to start listening",
+                        color = DesktopSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (song != null) {
+                    DesktopToolbarButton(onToggleLike, size = 30.dp) {
+                        Icon(
+                            if (liked) androidx.compose.material.icons.Icons.Rounded.Favorite else androidx.compose.material.icons.Icons.Rounded.FavoriteBorder,
+                            if (liked) "Remove from liked" else "Like",
+                            tint = if (liked) DesktopRoseAccent else DesktopSecondary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    DesktopToolbarButton(onDownload, enabled = !downloadInProgress && !downloaded, size = 30.dp) {
+                        when {
+                            downloadInProgress -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = DesktopRoseAccent)
+                            downloaded -> Icon(androidx.compose.material.icons.Icons.Rounded.DownloadDone, "Downloaded", tint = Color(0xFF81E6A6), modifier = Modifier.size(17.dp))
+                            else -> Icon(androidx.compose.material.icons.Icons.Rounded.Download, "Download", tint = DesktopSecondary, modifier = Modifier.size(17.dp))
+                        }
+                    }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DesktopToolbarButton({ onShuffleChange(!shuffle) }, enabled = song != null, size = 32.dp) {
-                    Icon(BitChordIcons.Shuffle, "Shuffle", tint = if (shuffle) Color.White else DesktopSecondary, modifier = Modifier.size(17.dp))
+
+            // Center: transport controls + thin progress bar with timestamps
+            Column(
+                modifier = Modifier.weight(if (compact) 1.3f else 1.5f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DesktopToolbarButton({ onShuffleChange(!shuffle) }, enabled = song != null, size = 30.dp) {
+                        Icon(BitChordIcons.Shuffle, "Shuffle", tint = if (shuffle) DesktopRoseAccent else DesktopSecondary, modifier = Modifier.size(16.dp))
+                    }
+                    DesktopToolbarButton(onPrevious, previousEnabled, size = 32.dp) {
+                        Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White.copy(alpha = if (previousEnabled) 0.92f else 0.35f), modifier = Modifier.size(21.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (song != null) Color.White else Color.White.copy(alpha = 0.25f))
+                            .clickable(enabled = song != null, onClick = onPlayPause),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF100E10))
+                        } else {
+                            Icon(
+                                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (isPlaying) "Pause" else "Play",
+                                tint = Color(0xFF100E10),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    DesktopToolbarButton(onNext, song != null, size = 32.dp) {
+                        Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White.copy(alpha = if (song != null) 0.92f else 0.35f), modifier = Modifier.size(21.dp))
+                    }
+                    DesktopToolbarButton({
+                        onRepeatModeChange(
+                            when (repeatMode) {
+                                DesktopRepeatMode.OFF -> DesktopRepeatMode.ALL
+                                DesktopRepeatMode.ALL -> DesktopRepeatMode.ONE
+                                DesktopRepeatMode.ONE -> DesktopRepeatMode.OFF
+                            },
+                        )
+                    }, song != null, size = 30.dp) {
+                        Icon(
+                            if (repeatMode == DesktopRepeatMode.ONE) androidx.compose.material.icons.Icons.Rounded.RepeatOne else androidx.compose.material.icons.Icons.Rounded.Repeat,
+                            "Repeat",
+                            tint = if (repeatMode == DesktopRepeatMode.OFF) DesktopSecondary else DesktopRoseAccent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
-                DesktopToolbarButton(onPrevious, previousEnabled, size = 38.dp) {
-                    Icon(Icons.Rounded.SkipPrevious, "Previous", modifier = Modifier.size(23.dp))
-                }
-                DesktopToolbarButton(onPlayPause, song != null, size = 46.dp) {
-                    if (isLoading) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    else Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (isPlaying) "Pause" else "Play", modifier = Modifier.size(32.dp))
-                }
-                DesktopToolbarButton(onNext, song != null, size = 38.dp) {
-                    Icon(Icons.Rounded.SkipNext, "Next", modifier = Modifier.size(23.dp))
-                }
-                DesktopToolbarButton({ onRepeatModeChange(when(repeatMode) {
-                    DesktopRepeatMode.OFF -> DesktopRepeatMode.ALL
-                    DesktopRepeatMode.ALL -> DesktopRepeatMode.ONE
-                    DesktopRepeatMode.ONE -> DesktopRepeatMode.OFF
-                }) }, song != null, size = 32.dp) {
-                    Text(if (repeatMode == DesktopRepeatMode.ONE) "1" else "↻", color = if (repeatMode == DesktopRepeatMode.OFF) DesktopSecondary else Color.White)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        time(((scrub ?: progress) * durationMs).toLong()),
+                        fontSize = 10.5.sp,
+                        color = DesktopSecondary,
+                    )
+                    androidx.compose.material3.Slider(
+                        value = (scrub ?: progress).coerceIn(0f, 1f),
+                        onValueChange = { scrub = it },
+                        onValueChangeFinished = { scrub?.let(onSeekFraction); scrub = null },
+                        enabled = song != null && durationMs > 0,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                        ),
+                        modifier = Modifier.weight(1f).height(16.dp),
+                    )
+                    Text(
+                        time(durationMs),
+                        fontSize = 10.5.sp,
+                        color = DesktopSecondary,
+                    )
                 }
             }
-            Row(Modifier.weight(if (compact) .7f else 1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                DesktopToolbarButton(onOpenLyrics, song != null, size = 32.dp) {
-                    Icon(BitChordIcons.Lyrics, "Lyrics", tint = if (sidePanel == DesktopSidePanel.LYRICS) Color.White else DesktopSecondary, modifier = Modifier.size(19.dp))
+
+            // Right: audio output, lyrics, queue, volume slider
+            Row(
+                Modifier.weight(if (compact) 0.7f else 1f),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DesktopToolbarButton(onOpenAudioOutput, size = 30.dp) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.Devices, "Audio output", tint = DesktopSecondary, modifier = Modifier.size(17.dp))
                 }
-                DesktopToolbarButton(onOpenQueue, song != null, size = 32.dp) {
-                    Icon(BitChordIcons.Queue, "Queue", tint = if (sidePanel == DesktopSidePanel.QUEUE) Color.White else DesktopSecondary, modifier = Modifier.size(19.dp))
+                DesktopToolbarButton(onOpenLyrics, song != null, size = 30.dp) {
+                    Icon(BitChordIcons.Lyrics, "Lyrics", tint = if (sidePanel == DesktopSidePanel.LYRICS) DesktopRoseAccent else DesktopSecondary, modifier = Modifier.size(17.dp))
+                }
+                DesktopToolbarButton(onOpenQueue, size = 30.dp) {
+                    Icon(BitChordIcons.Queue, "Queue", tint = if (sidePanel == DesktopSidePanel.QUEUE) DesktopRoseAccent else DesktopSecondary, modifier = Modifier.size(17.dp))
                 }
                 if (!compact) {
-                    DesktopToolbarButton(onOpenAudioOutput, size = 30.dp) { Icon(Icons.Rounded.VolumeUp, "Audio output", modifier = Modifier.size(18.dp)) }
-                    DesktopThinSlider(volume, onVolumeChange, modifier = Modifier.width(68.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.VolumeUp, "Volume", tint = DesktopSecondary, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    DesktopThinSlider(volume, onVolumeChange, modifier = Modifier.width(84.dp))
                 }
-                DesktopToolbarButton(onOpenAccounts, size = 32.dp) { Icon(Icons.Rounded.AccountCircle, "Music provider account", modifier = Modifier.size(20.dp)) }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(time(((scrub ?: progress) * durationMs).toLong()), style = MaterialTheme.typography.labelSmall, color = DesktopSecondary)
-            androidx.compose.material3.Slider(
-                value = (scrub ?: progress).coerceIn(0f, 1f),
-                onValueChange = { scrub = it },
-                onValueChangeFinished = { scrub?.let(onSeekFraction); scrub = null },
-                enabled = song != null && durationMs > 0,
-                modifier = Modifier.weight(1f).height(22.dp),
+    }
+}
+
+@Composable
+private fun DesktopHeaderSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    canGoBack: Boolean,
+    onBack: () -> Unit,
+    accountAvatar: String?,
+    onOpenAccounts: () -> Unit,
+    focusSearch: Boolean,
+    onSearchFocused: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusSearch) {
+        if (focusSearch) {
+            runCatching { focusRequester.requestFocus() }
+            onSearchFocused()
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (canGoBack) {
+            DesktopToolbarButton(onBack, size = 32.dp) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+            }
+        }
+        val shape = RoundedCornerShape(10.dp)
+        Row(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .weight(1f, fill = false)
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(shape)
+                .background(DesktopCardSurface)
+                .border(1.dp, DesktopCardBorder, shape)
+                .clickable { focusRequester.requestFocus() }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(BitChordIcons.Search, null, tint = DesktopSecondary, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) {
+                    Text("What do you want to play?", color = DesktopSecondary, fontSize = 13.sp, maxLines = 1)
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White, fontSize = 13.sp),
+                    cursorBrush = SolidColor(DesktopRoseAccent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+                                onSearch(); true
+                            } else false
+                        },
+                )
+            }
+            Text(
+                text = "Ctrl K",
+                color = DesktopSecondary.copy(alpha = 0.8f),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(0.5.dp, DesktopCardBorder, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
-            Text(time(durationMs), style = MaterialTheme.typography.labelSmall, color = DesktopSecondary)
-            DesktopToolbarButton(onBack, canGoBack, size = 26.dp) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", modifier = Modifier.size(17.dp)) }
+        }
+        Spacer(Modifier.weight(1f))
+        DesktopToolbarButton(onOpenAccounts, size = 32.dp) {
+            if (accountAvatar != null) {
+                DesktopArtwork(accountAvatar, Modifier.size(28.dp).clip(CircleShape), px = 64)
+            } else {
+                Icon(Icons.Rounded.AccountCircle, "Account", tint = DesktopSecondary, modifier = Modifier.size(22.dp))
+            }
         }
     }
 }
@@ -4248,6 +4513,7 @@ private fun DesktopFrame(
     /** Receives true when its solid base should be left clear for the system material. */
     backdrop: @Composable (transparentBase: Boolean) -> Unit,
     topBar: @Composable (Boolean) -> Unit,
+    topSearchBar: @Composable () -> Unit = {},
     sidebar: @Composable (compact: Boolean) -> Unit,
     bottomBar: @Composable (Boolean) -> Unit,
     /** The column on the far side of the page — the lyrics or the queue, when one is open. */
@@ -4280,15 +4546,12 @@ private fun DesktopFrame(
                         val compact = maxWidth < 1160.dp
                         val sidebarCompact = sidebarMode == DesktopSidebarMode.COLLAPSED ||
                             (sidebarMode == DesktopSidebarMode.AUTO && compact)
-                        val panelWidth = if (maxWidth < 1200.dp) 300.dp else 360.dp
-                        // The sidebar runs the full height of the window, its head the window's
-                        // caption; the player's bar and the page share the column beside it.
-                        Row(Modifier.fillMaxSize()) {
-                            sidebar(sidebarCompact)
-                            Column(Modifier.weight(1f).fillMaxHeight()) {
-                            Box(Modifier.fillMaxWidth().weight(1f)) {
-                            Row(Modifier.fillMaxSize()) {
-                                Box(
+                        val panelWidth = if (maxWidth < 1200.dp) 276.dp else 308.dp
+                        // Full-width bottom transport bar below the 3-column shell (Sidebar | Main + Search | Queue/Lyrics).
+                        Column(Modifier.fillMaxSize()) {
+                            Row(Modifier.fillMaxWidth().weight(1f)) {
+                                sidebar(sidebarCompact)
+                                Column(
                                     Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
@@ -4300,15 +4563,14 @@ private fun DesktopFrame(
                                             },
                                         ),
                                 ) {
-                                    Box(Modifier.fillMaxSize().hazeSource(haze)) {
+                                    topSearchBar()
+                                    Box(Modifier.fillMaxWidth().weight(1f).hazeSource(haze)) {
                                         if (glass) backdrop(materialBehindApp)
                                         content(
                                             PaddingValues(
                                                 start = 0.dp,
                                                 end = 0.dp,
-                                                // Room for the bar that floats over this, so the
-                                                // last row can still be scrolled clear of it.
-                                                bottom = if (liquidGlass) 152.dp else 24.dp,
+                                                bottom = if (liquidGlass) 110.dp else 24.dp,
                                             ),
                                         )
                                     }
@@ -4323,13 +4585,9 @@ private fun DesktopFrame(
                                                 Modifier
                                             },
                                         ),
-                                ) { Box(Modifier.padding(bottom = if (liquidGlass) 132.dp else 0.dp)) { trailing(panelWidth) } }
+                                ) { trailing(panelWidth) }
                             }
-                            // Glass samples the real scrolling page, with enough inset to reach its last row.
-                            if (liquidGlass) Box(Modifier.align(Alignment.BottomCenter)) { topBar(compact) }
-                            }
-                            if (!liquidGlass) topBar(compact)
-                            }
+                            topBar(compact)
                         }
                     }
                     overlay()
@@ -5005,6 +5263,7 @@ private fun DesktopSettingsScreen(
     onTestSource: (DesktopSourceConfig) -> Unit,
     onOpenIntegrations: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onShowUpdate: () -> Unit = {},
 ) {
     var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
     val sourceProbeKey = sourceConfigs
@@ -5654,7 +5913,10 @@ private fun DesktopSettingsScreen(
             }
             }
             item {
-                DesktopSettingsFooter(onLicenses = onOpenLicenses)
+                DesktopSettingsFooter(
+                    onLicenses = onOpenLicenses,
+                    onShowUpdate = onShowUpdate,
+                )
             }
         }
         }
@@ -5681,26 +5943,96 @@ private fun DesktopSettingsScreen(
     }
 }
 
-/** The line at the foot of the settings sheet, as Android has it. */
+/** The line at the foot of the settings sheet, with Windows in-app update checking. */
 @Composable
-private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("bitchord.version") ?: "1.8-beta1" }
-    val linkStyles = TextLinkStyles(
-        style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
-    )
-    Text(
-        text = buildAnnotatedString {
-            append("Klyra $version  ·  About  ")
-            withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {
-                append("Open-source licenses")
+private fun DesktopSettingsFooter(
+    onLicenses: () -> Unit,
+    onShowUpdate: () -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    val version = remember { DesktopUpdateChecker.currentVersion }
+    val status by DesktopUpdateChecker.checkStatus.collectAsState()
+    val available by DesktopUpdateChecker.available.collectAsState()
+    val statusText = when (val s = status) {
+        DesktopUpdateChecker.CheckStatus.Idle -> "Automatic updates from ryangalang/klyra"
+        DesktopUpdateChecker.CheckStatus.Checking -> "Checking for updates…"
+        DesktopUpdateChecker.CheckStatus.UpToDate -> "You're up to date"
+        is DesktopUpdateChecker.CheckStatus.Available -> "Update available: Klyra ${s.version}"
+        is DesktopUpdateChecker.CheckStatus.Error -> s.message
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(DesktopCardSurface)
+                .border(1.dp, DesktopCardBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Klyra $version", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                Text(
+                    text = statusText,
+                    color = when (status) {
+                        is DesktopUpdateChecker.CheckStatus.Available -> DesktopRoseAccent
+                        is DesktopUpdateChecker.CheckStatus.Error -> MaterialTheme.colorScheme.error
+                        else -> DesktopSecondary
+                    },
+                    fontSize = 12.sp,
+                )
             }
-            append("\nGPLv3 derivative · Unofficial YouTube Music integration")
-        },
-        style = MaterialTheme.typography.labelSmall,
-        color = DesktopSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
-    )
+            Button(
+                enabled = status !is DesktopUpdateChecker.CheckStatus.Checking,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (available != null) DesktopRoseAccent else Color.White.copy(alpha = 0.12f),
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(9.dp),
+                onClick = {
+                    if (available != null) {
+                        onShowUpdate()
+                    } else {
+                        scope.launch {
+                            val found = DesktopUpdateChecker.check(userInitiated = true)
+                            if (found != null) onShowUpdate()
+                        }
+                    }
+                },
+            ) {
+                Text(
+                    text = when {
+                        status is DesktopUpdateChecker.CheckStatus.Checking -> "Checking…"
+                        available != null -> "View update"
+                        else -> "Check for updates"
+                    },
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        val linkStyles = TextLinkStyles(
+            style = SpanStyle(color = DesktopRoseAccent, textDecoration = TextDecoration.Underline),
+        )
+        Text(
+            text = buildAnnotatedString {
+                append("Klyra $version  ·  About  ")
+                withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) {
+                    append("Open-source licenses")
+                }
+                append("\nGPLv3 derivative · Unofficial YouTube Music integration")
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = DesktopSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** Everything this build is assembled from, and the terms each part came under. A page of Settings. */
@@ -5714,7 +6046,7 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
         )
         Text(
-            DesktopStrings["d_bitchord_is_free_software_and_so_is_everything_it_is_bui", "BitChord is free software, and so is everything it is built on."],
+            "Klyra is free software, and so is everything it is built on.",
             color = DesktopSecondary,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -7029,7 +7361,7 @@ private fun SearchResult.key(): String = when (this) {
     is SearchResult.Browse -> "browse:${item.browseId}"
 }
 
-private fun ShelfItem.toSong(): Song {
+internal fun ShelfItem.toSong(): Song {
     val parts = subtitle.split(" • ", " · ", " | ").filter(String::isNotBlank)
     // Android's InnertubeParser uses the first non-type/non-tally segment.
     val artist = parts.firstOrNull {
