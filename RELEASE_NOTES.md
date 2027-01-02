@@ -1,19 +1,17 @@
-# Klyra 1.8-klyra.13
+# Klyra 2.0 (`v2.0-klyra.1`)
 
-Android build 36 · Windows build 36 (`1.8.36`)
+Android build 37 · Windows build 37 (`2.0.37`)
 
-## What's New & Improved
-
-### Windows Desktop Redesign
-- **New matte charcoal desktop layout:** Replaced the cluttered desktop glass chrome with a clean, flat dark layout featuring a persistent left sidebar (`Home`, `Explore`, `Library`, `Local`, `Stats`, `Settings`, and `Playlists` with `+`, `Liked songs`, and `Downloaded`), a top search bar (`What do you want to play?` with `Ctrl K` hint), a docked bottom transport bar, and a sleek right-side `Queue` panel with an `Autoplay` toggle.
-- **Redesigned Home screen:** Time-based greeting, **Pick up where you left off** resume hero card with progress bar and accent play button, **Jump back in** 2-column compact track grid, and **Artists** circular avatar row ahead of the rest of your shelves.
-- **Windows in-app updates:** Added a manual **Check for updates** button and live status inside **Settings → About**, backed by automatic checks and SHA-256 verified downloads from GitHub Releases.
-- **Preserved full-screen Now Playing & Lyrics:** Kept the two-column landscape player and synced lyrics view while refining contrast, artwork shadow, and control spacing.
-
-### Android Now Playing Polish
-- **Removed `33⅓ RPM` badge** from Giant Moon Vinyl Mode (and its preview) for a cleaner turntable presentation.
-- **Moved `Now Playing Layout` in the Three-Dot menu** directly below `Convert to video` / `Convert to audio` so it is immediately visible near the top.
-- **Upgraded Layout Picker sheet:** Taller realistic phone-frame previews with smooth pager scaling, refined segmented selector, light/dark theme support, and cleaner `Cancel` / `Apply` buttons.
+## What's New in Klyra 2.0
+- **Fixed Art Mode & Giant Moon Vinyl Mode in Landscape (Android & Windows):** Dedicated two-column wide-screen layouts so neither mode reverts to Default when rotated or opened on Windows desktop. Original Klyra UI remains untouched as the default.
+- **Simple Karaoke Mode (Live on Android & Windows):** Launch **Karaoke mode** from the 3-dot menu inside any layout. Uses zero-download real-time mid/side vocal suppression (`KaraokeVocalProcessor` on Android, `DesktopKaraokeVocal` on Windows) with one clear **Singer's Voice** slider (`Instrumental` ↔ `Full song`), real Android **Key / Pitch shift** (`Lower / Original / Higher`), countdown dots, synced lyrics, Share Lyric Card flow (PNG card on Android via `AndroidLyricsShareSheet`!), and a clean **More** sheet.
+- **AutoMix 2.0 Upgrades (Android & Windows):**
+  - Live **AutoMix pill** (`Mixing · BPM · Technique · Harmonic`) driven by Camelot Wheel key compatibility on both Android and Windows.
+  - **AutoMix style selector** (`Smart DJ`, `Smooth`, `Club / DJ`, `Quick Cut`, `Echo Out`) in Settings on both Android and Windows.
+  - **3-track ahead pre-analysis cache** in `CrossfadeController` so rapid skips stay smooth.
+- **Audio Fidelity Score Ring & Bit-Perfect Guide (Android & Windows):** Live `0–100` fidelity ring inside **both** Android and Windows Audio Pipeline dialogs (`Bit-Perfect` green, `Direct Output` blue, `Original` white, `Bluetooth` purple, `Modified` amber) plus the full **Audio Fidelity & Bit-Perfect Guide** sheet in Settings.
+- **Windows Liquid Glass 2.0, AMOLED & Polish:** Refined Liquid Glass default, **Dark / AMOLED Black** theme switcher (high-contrast), **`Ctrl + /`** keyboard shortcuts dialog, Klyra-branded tray menu, and memory trim when hidden to tray.
+- **Organized Settings (Android & Windows):** Category filter chips right below the Settings search bar so every section is fast to find without removing any existing setting.
 
 ### Release Artifacts
 - `Klyra-Android-arm64.apk`

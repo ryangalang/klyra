@@ -4,11 +4,22 @@ import com.music.bitchord.data.settings.NowPlayingStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
+/** Visual theme options for Klyra 2.0 Windows desktop. */
+internal enum class DesktopThemeMode(val label: String) {
+    DARK("Dark"),
+    AMOLED("AMOLED Black");
+
+    companion object {
+        fun fromStored(value: String?): DesktopThemeMode =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: DARK
+    }
+}
+
 /**
  * The toggles read far from the Settings sheet that sets them.
  *
- * Mirrors Android's `AppSettings` for these few: a composable deep in the player or the lyrics
- * pane can collect one without it being threaded down through every caller.
+ * Klyra 2.0 defaults desktop to the refined Liquid Glass experience inspired by
+ * BitChord-Desktop-Revived & BitChord-PC (keeping solid matte/AMOLED available).
  */
 internal object DesktopAppearanceSettings {
 
@@ -17,8 +28,11 @@ internal object DesktopAppearanceSettings {
 
     private val _reduceAnimation = flag(KEY_REDUCE_ANIMATION, false)
     private val _reduceDynamicBlur = flag(KEY_REDUCE_DYNAMIC_BLUR, false)
-    private val _liquidGlass = flag(KEY_LIQUID_GLASS, false)
+    private val _liquidGlass = flag(KEY_LIQUID_GLASS, true)
     private val _hideVolumeBar = flag(KEY_HIDE_VOLUME_BAR, false)
+    private val _themeMode = MutableStateFlow(
+        DesktopThemeMode.fromStored(DesktopPersistence().string(KEY_THEME_MODE, DesktopThemeMode.DARK.name)),
+    )
     private val _nowPlayingStyle = MutableStateFlow(
         NowPlayingStyle.fromStored(
             DesktopPersistence().string(KEY_NOW_PLAYING_STYLE, NowPlayingStyle.LIQUID_GLASS.name),
@@ -28,33 +42,23 @@ internal object DesktopAppearanceSettings {
         (DesktopPersistence().string(KEY_ARTWORK_ANIMATION_INTENSITY, "1.0").toFloatOrNull() ?: 1f).coerceIn(0.25f, 1.4f),
     )
 
-    /** Freezes the main player's gradient instead of drifting. */
     val reduceAnimation: StateFlow<Boolean> = _reduceAnimation
-
-    /** Swaps frosted glass for solid fills across the app. */
     val reduceDynamicBlur: StateFlow<Boolean> = _reduceDynamicBlur
-
-    /** Android-inspired translucency on navigation and transport; never changes playback. */
     val liquidGlass: StateFlow<Boolean> = _liquidGlass
-
-    /** Removes the volume slider from the main player. */
     val hideVolumeBar: StateFlow<Boolean> = _hideVolumeBar
-
-    /** Default Original Klyra UI or optional Art Mode / Giant Moon Vinyl layout. */
+    val themeMode: StateFlow<DesktopThemeMode> = _themeMode
     val nowPlayingStyle: StateFlow<NowPlayingStyle> = _nowPlayingStyle
-
-    /** Animation speed multiplier for optional artwork motion. */
     val artworkAnimationIntensity: StateFlow<Float> = _artworkAnimationIntensity
 
-    /** Whether the lyrics pane carries its own log console. */
-
     fun setReduceAnimation(value: Boolean) = write(KEY_REDUCE_ANIMATION, value, _reduceAnimation)
-
     fun setReduceDynamicBlur(value: Boolean) = write(KEY_REDUCE_DYNAMIC_BLUR, value, _reduceDynamicBlur)
-
     fun setLiquidGlass(value: Boolean) = write(KEY_LIQUID_GLASS, value, _liquidGlass)
-
     fun setHideVolumeBar(value: Boolean) = write(KEY_HIDE_VOLUME_BAR, value, _hideVolumeBar)
+
+    fun setThemeMode(value: DesktopThemeMode) {
+        DesktopPersistence().saveString(KEY_THEME_MODE, value.name)
+        _themeMode.value = value
+    }
 
     fun setNowPlayingStyle(value: NowPlayingStyle) {
         DesktopPersistence().saveString(KEY_NOW_PLAYING_STYLE, value.name)
@@ -67,7 +71,6 @@ internal object DesktopAppearanceSettings {
         _artworkAnimationIntensity.value = clamped
     }
 
-
     private fun write(key: String, value: Boolean, into: MutableStateFlow<Boolean>) {
         DesktopPersistence().saveBoolean(key, value)
         into.value = value
@@ -77,6 +80,7 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_REDUCE_DYNAMIC_BLUR = "reduce_dynamic_blur"
     internal const val KEY_LIQUID_GLASS = "liquid_glass"
     internal const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
+    internal const val KEY_THEME_MODE = "theme_mode"
     internal const val KEY_NOW_PLAYING_STYLE = "now_playing_style"
     internal const val KEY_ARTWORK_ANIMATION_INTENSITY = "artwork_animation_intensity"
 }

@@ -688,6 +688,7 @@ class CrossfadeController(
         listeningTo = null
         active().volume = 1f
         AppSettings.smartMixInProgress.value = false
+        app.klyra.shared.AutoMixLiveBus.clear()
         AppSettings.smartMixBlend.value = null
         filters.open()
         filters.parkEchoes()
@@ -782,6 +783,7 @@ class CrossfadeController(
             // otherwise sit on screen for as long as the party lasts.
             AppSettings.smartTransitionWindow.value = null
             AppSettings.smartMixInProgress.value = false
+        app.klyra.shared.AutoMixLiveBus.clear()
             return
         }
         // Nothing to transition *into*, so any analysis state left over from the
@@ -878,6 +880,7 @@ class CrossfadeController(
         if (currentItem.isVideoOrigin || nextItem.isVideoOrigin) {
             AppSettings.smartTransitionWindow.value = null
             AppSettings.smartMixInProgress.value = false
+        app.klyra.shared.AutoMixLiveBus.clear()
             return
         }
         val nextDuration = nextItemDurationMs(nextIndex, nextItem)
@@ -890,9 +893,16 @@ class CrossfadeController(
         // itself from tempo and structure and ignores this entirely. Honours
         // the manual slider if the listener also set one, so the two settings
         // don't fight; falls back to a fixed length when it's at "Off".
-        val fallbackSeconds = configuredFadeMs().takeIf { it > 0L }
+        val baseFallback = configuredFadeMs().takeIf { it > 0L }
             ?.div(1000.0)
             ?: DEFAULT_SMART_FALLBACK_SECONDS
+        val fallbackSeconds = when (app.klyra.shared.AutoMixLiveBus.preferredStyle.value) {
+            app.klyra.shared.AutoMixStyle.SMART_DJ -> baseFallback
+            app.klyra.shared.AutoMixStyle.SMOOTH -> maxOf(baseFallback, 6.0)
+            app.klyra.shared.AutoMixStyle.CLUB_DJ -> maxOf(baseFallback, 10.0)
+            app.klyra.shared.AutoMixStyle.QUICK_CUT -> 1.5
+            app.klyra.shared.AutoMixStyle.ECHO_OUT -> maxOf(baseFallback, 6.0)
+        }
 
         // Resolved once and reused: [analysisFor] was being called five separate
         // times per tick below, and the answer cannot change mid-tick.
@@ -1041,12 +1051,20 @@ class CrossfadeController(
      */
     private fun requestAnalysisAround(player: ExoPlayer, duration: Long) {
         val currentItem = player.currentMediaItem ?: return
-        val nextIndex = player.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return
-        val nextItem = player.getMediaItemAt(nextIndex)
-        if (currentItem.isVideoOrigin || nextItem.isVideoOrigin) return
-        requestAnalysis(currentItem, duration)
-        requestAnalysis(nextItem, nextItemDurationMs(nextIndex, nextItem))
+        if (!currentItem.isVideoOrigin) {
+            requestAnalysis(currentItem, duration)
+        }
+        // Smart pre-analysis cache: queue the next 3 tracks ahead so rapid skips stay smooth.
+        val startIdx = player.currentMediaItemIndex
+        val total = player.mediaItemCount
+        if (startIdx < 0 || total <= 1) return
+        val maxLookAhead = minOf(3, total - startIdx - 1)
+        for (offset in 1..maxLookAhead) {
+            val idx = startIdx + offset
+            val item = player.getMediaItemAt(idx)
+            if (item.isVideoOrigin) continue
+            requestAnalysis(item, nextItemDurationMs(idx, item))
+        }
     }
 
     /**
@@ -1386,6 +1404,28 @@ class CrossfadeController(
         // it for a frame otherwise.
         publishBlend(out, into, force = true)
         AppSettings.smartMixInProgress.value = isRealMix()
+        if (isRealMix()) {
+            val technique = when {
+                render.bassSwap -> "Bass Swap"
+                render.style == TransitionStyle.DJ_FILTER -> "Filter Sweep"
+                render.style == TransitionStyle.DJ_BLEND -> "Beatmatch"
+                else -> "Smooth Mix"
+            }
+            val fromBpm = outgoingAnalysis.bpm.roundToInt().takeIf { it > 0 }
+            val toBpm = incomingAnalysis.bpm.roundToInt().takeIf { it > 0 }
+            val harmonic = app.klyra.shared.CamelotWheel.isCompatible(outgoingAnalysis.key, incomingAnalysis.key)
+            app.klyra.shared.AutoMixLiveBus.update(
+                app.klyra.shared.AutoMixLiveState(
+                    active = true,
+                    fromBpm = fromBpm,
+                    toBpm = toBpm,
+                    technique = technique,
+                    harmonicMatch = harmonic,
+                ),
+            )
+        } else {
+            app.klyra.shared.AutoMixLiveBus.clear()
+        }
         // The bar fills to the end through the first half of the blend, which
         // would run straight over the marker for the transition now under way.
         AppSettings.smartTransitionWindow.value = null
@@ -1722,6 +1762,7 @@ class CrossfadeController(
         if (phase == Phase.IDLE || phase == Phase.BAILING) return
         Log.d(TAG, "bail from $phase")
         AppSettings.smartMixInProgress.value = false
+        app.klyra.shared.AutoMixLiveBus.clear()
         AppSettings.smartMixBlend.value = null
         if (!handedOff && phase != Phase.FADING) {
             // Nothing was ever audible; no ramp to run.
@@ -1754,6 +1795,7 @@ class CrossfadeController(
             settledAt = SystemClock.elapsedRealtime()
         }
         AppSettings.smartMixInProgress.value = false
+        app.klyra.shared.AutoMixLiveBus.clear()
         AppSettings.smartMixBlend.value = null
         // Before anything else: a transition that never handed off leaves the
         // outgoing player as the session, and it must not pause at the end of

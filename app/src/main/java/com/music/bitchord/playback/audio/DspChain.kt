@@ -32,6 +32,7 @@ import com.music.bitchord.playback.TransitionFilterProcessor
 class DspChain(
     val spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
+    val karaoke: KaraokeVocalProcessor = KaraokeVocalProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
 ) : FloatAudioProcessor {
@@ -43,6 +44,7 @@ class DspChain(
         this.currentSampleRate = sampleRate
         spatial.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
+        karaoke.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
     }
@@ -77,6 +79,7 @@ class DspChain(
 
         spatial.process(block)
         equalizer.process(block)
+        karaoke.process(block)
         transition.process(block)
         loudness.process(block)
     }
@@ -85,6 +88,7 @@ class DspChain(
     override fun flush() {
         spatial.flush()
         equalizer.flush()
+        karaoke.flush()
         transition.flush()
         loudness.flush()
     }
@@ -93,6 +97,7 @@ class DspChain(
         processCounter = 0L
         spatial.reset()
         equalizer.reset()
+        karaoke.reset()
         transition.reset()
         loudness.reset()
     }

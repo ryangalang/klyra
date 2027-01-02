@@ -180,7 +180,79 @@ internal fun GiantMoonVinylLayout(
         else -> 0
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF07080C))) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color(0xFF07080C))) {
+        val isWideLandscape = maxWidth > maxHeight * 1.12f
+        if (isWideLandscape) {
+            Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+                AmbientArtworkBackground(
+                    imageUrl = artworkUrl,
+                    isPlaying = isPlaying,
+                    isForeground = isForeground,
+                    reducedMotion = reducedMotion,
+                    darkness = 0.48f,
+                    animationIntensity = animationIntensity,
+                )
+            }
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars), contentAlignment = Alignment.Center) {
+                GiantMoonVinylLandscapeBody(
+                    song = song,
+                    artworkModel = artworkModel,
+                    sourceCaption = sourceCaption,
+                    audioOutputLabel = audioOutputLabel,
+                    activeLine = activeLine,
+                    nextLine = nextLine,
+                    lyrics = lyrics.orEmpty(),
+                    lyricsSubLines = lyricsSubLines,
+                    lyricsSource = lyricsSource,
+                    lyricsUnavailable = lyricsUnavailable,
+                    lyricsPlayhead = lyricsPlayhead,
+                    queue = queue,
+                    queueIndex = queueIndex,
+                    subView = subView,
+                    repeatMode = repeatMode,
+                    shuffleEnabled = shuffleEnabled,
+                    autoplayEnabled = autoplayEnabled,
+                    position = position,
+                    durationMs = durationMs,
+                    progressFraction = progressFraction,
+                    isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    isLiked = isLiked,
+                    showLike = showLike,
+                    controlsLocked = controlsLocked,
+                    volumeLevel = volumeLevel,
+                    isForeground = isForeground,
+                    reducedMotion = reducedMotion,
+                    animationIntensity = animationIntensity,
+                    hazeState = hazeState,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    onPlayPause = onPlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onToggleLike = onToggleLike,
+                    onToggleShuffle = onToggleShuffle,
+                    onCycleRepeat = onCycleRepeat,
+                    onToggleAutoplay = onToggleAutoplay,
+                    onJumpTo = onJumpTo,
+                    onRemoveFromQueue = onRemoveFromQueue,
+                    onMoveInQueue = onMoveInQueue,
+                    onClearQueue = onClearQueue,
+                    onQueueDragActiveChange = onQueueDragActiveChange,
+                    onOpenMenu = onOpenMenu,
+                    onOpenLyricsProviders = onOpenLyricsProviders,
+                    onSeekFraction = onSeekFraction,
+                    onSeekToLyric = onSeekToLyric,
+                    onVolumeDrag = onVolumeDrag,
+                    onVolumeRelease = onVolumeRelease,
+                    onToggleLyrics = onToggleLyrics,
+                    onToggleQueue = onToggleQueue,
+                    onOpenAudioOutput = onOpenAudioOutput,
+                    onOpenPlaybackOrigin = onOpenPlaybackOrigin,
+                    onOpenArtist = onOpenArtist,
+                )
+            }
+            return@BoxWithConstraints
+        }
         Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
             AmbientArtworkBackground(
                 imageUrl = artworkUrl,

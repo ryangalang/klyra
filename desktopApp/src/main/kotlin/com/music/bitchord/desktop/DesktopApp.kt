@@ -2879,20 +2879,34 @@ fun BitChordDesktopApp() {
         partySyncHolder[0]?.onLocalIntent()
     }
 
-    val desktopColorScheme = remember { desktopColorScheme() }
+    var showShortcuts by remember { mutableStateOf(false) }
+    if (showShortcuts) {
+        DesktopShortcutsDialog { showShortcuts = false }
+    }
+    val themeMode by DesktopAppearanceSettings.themeMode.collectAsState()
+    val desktopColorScheme = remember(themeMode) {
+        when (themeMode) {
+            DesktopThemeMode.AMOLED -> desktopColorScheme().copy(
+                background = Color.Black,
+                surface = Color(0xFF060608),
+            )
+            DesktopThemeMode.DARK -> desktopColorScheme()
+        }
+    }
+    val activeBgColor = if (themeMode == DesktopThemeMode.AMOLED) Color.Black else DesktopBackground
     val desktopTypography = remember { desktopTypography() }
     MaterialTheme(
         colorScheme = desktopColorScheme,
         typography = desktopTypography,
     ) {
-        DesktopNativeCaption(DesktopBackground, MaterialTheme.colorScheme.onBackground)
+        DesktopNativeCaption(activeBgColor, MaterialTheme.colorScheme.onBackground)
         CompositionLocalProvider(
-            LocalContentColor provides Color.White,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
             LocalNowPlaying provides selectedSong,
         ) {
             DesktopFrame(
                 // The phone's page is black, not the near-black of its cards.
-                containerColor = DesktopBackground,
+                containerColor = activeBgColor,
                 // Only Replay dresses itself; everywhere else the chrome sits on the plain surface.
                 backdrop = { transparentBase ->
                     DesktopPageBackdrop(
@@ -2907,6 +2921,12 @@ fun BitChordDesktopApp() {
                         Key.K -> if (event.isCtrlPressed || event.isMetaPressed) {
                             selectDestination(DesktopDestination.SEARCH)
                             searchFocusRequested = true
+                            true
+                        } else {
+                            false
+                        }
+                        Key.Slash -> if (event.isCtrlPressed || event.isMetaPressed) {
+                            showShortcuts = !showShortcuts
                             true
                         } else {
                             false
@@ -5295,13 +5315,60 @@ private fun DesktopSettingsScreen(
                         modifier = Modifier.padding(start = 24.dp).width(280.dp),
                     )
                 }
+                var selectedCategory by remember { mutableStateOf("All") }
+                val categories = remember {
+                    listOf("All", "Playback", "Appearance", "Lyrics", "Library", "Sources", "Account", "System")
+                }
+                fun sectionMatchesCategory(section: DesktopSettingsSection): Boolean {
+                    if (selectedCategory == "All" || settingsQuery.isNotBlank()) return true
+                    return when (selectedCategory) {
+                        "Playback" -> section in setOf(
+                            DesktopSettingsSection.PLAYBACK,
+                            DesktopSettingsSection.DESKTOP_PLAYBACK,
+                            DesktopSettingsSection.AUDIO_QUALITY,
+                            DesktopSettingsSection.AUDIO_OUTPUT,
+                            DesktopSettingsSection.OUTPUT_PRECISION,
+                        )
+                        "Appearance" -> section == DesktopSettingsSection.APPEARANCE
+                        "Lyrics" -> section == DesktopSettingsSection.LYRICS
+                        "Library" -> section in setOf(
+                            DesktopSettingsSection.LOCAL_MUSIC,
+                            DesktopSettingsSection.DOWNLOADS,
+                            DesktopSettingsSection.STORAGE,
+                        )
+                        "Sources" -> section == DesktopSettingsSection.SOURCES
+                        "Account" -> section in setOf(
+                            DesktopSettingsSection.ACCOUNT,
+                            DesktopSettingsSection.LISTEN_TOGETHER,
+                        )
+                        "System" -> section in setOf(
+                            DesktopSettingsSection.LANGUAGE,
+                            DesktopSettingsSection.MISCELLANEOUS,
+                            DesktopSettingsSection.ADVANCED,
+                        )
+                        else -> true
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    categories.forEach { cat ->
+                        FilterChip(
+                            colors = desktopChipColors(),
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat, fontSize = 12.sp) },
+                        )
+                    }
+                }
                 CompositionLocalProvider(LocalSettingsQuery provides settingsQuery.trim()) {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     state = listState,
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
                 ) {
-            DesktopSettingsSection.entries.forEach { section ->
+            DesktopSettingsSection.entries.filter(::sectionMatchesCategory).forEach { section ->
             if (section == DesktopSettingsSection.PLAYBACK) item {
                     com.music.bitchord.ui.screens.KlyraAccountCard()
                     SettingsGroup(DesktopStrings["playback", "Playback"]) {
@@ -5585,6 +5652,38 @@ private fun DesktopSettingsScreen(
                     val reduceDynamicBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
                     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
                     val reduceAnimation by DesktopAppearanceSettings.reduceAnimation.collectAsState()
+                    val themeMode by DesktopAppearanceSettings.themeMode.collectAsState()
+                    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        Text("Theme", style = MaterialTheme.typography.bodyLarge)
+                        Text("Dark Liquid Glass or pure AMOLED black", color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DesktopThemeMode.entries.forEach { option ->
+                                FilterChip(
+                                    colors = desktopChipColors(),
+                                    selected = themeMode == option,
+                                    onClick = { DesktopAppearanceSettings.setThemeMode(option) },
+                                    label = { Text(option.label) },
+                                )
+                            }
+                        }
+                    }
+                    val autoMixStyle by app.klyra.shared.AutoMixLiveBus.preferredStyle.collectAsState()
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text("AutoMix style", style = MaterialTheme.typography.bodyLarge)
+                        Text(autoMixStyle.description, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            app.klyra.shared.AutoMixStyle.entries.forEach { option ->
+                                FilterChip(
+                                    colors = desktopChipColors(),
+                                    selected = autoMixStyle == option,
+                                    onClick = { app.klyra.shared.AutoMixLiveBus.setPreferredStyle(option) },
+                                    label = { Text(option.label, fontSize = 11.5.sp) },
+                                )
+                            }
+                        }
+                    }
                     SettingsToggle(
                         "Liquid Glass",
                         if (reduceDynamicBlur) "Saved preference; Reduce dynamic blur currently uses solid surfaces"
@@ -5791,11 +5890,22 @@ private fun DesktopSettingsScreen(
                 }
             }
             if (section == DesktopSettingsSection.AUDIO_OUTPUT) item {
+                var showFidelityGuide by remember { mutableStateOf(false) }
                 SettingsGroup(DesktopStrings["audio_output", "Audio output"]) {
                     SettingsNavigationRow(
                         DesktopStrings["pipeline_output_device", "Output device"],
                         DesktopAudioDevices.label(),
                     ) { onOpenAudioOutput() }
+                    SettingsNavigationRow(
+                        "Audio Fidelity & Bit-Perfect Guide",
+                        "Understand ring colors, Bluetooth/EQ deductions, and Bit-Perfect",
+                    ) { showFidelityGuide = true }
+                }
+                if (showFidelityGuide) {
+                    com.music.bitchord.ui.player.AudioFidelityGuideSheet(
+                        current = null,
+                        onDismiss = { showFidelityGuide = false },
+                    )
                 }
             }
             if (section == DesktopSettingsSection.OUTPUT_PRECISION) item {

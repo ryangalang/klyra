@@ -662,6 +662,8 @@ class DesktopPlaybackEngine(
      */
     private var equalizer = DesktopEqualizer()
     private var equalizerIncoming = DesktopEqualizer()
+    private var karaoke: DesktopKaraokeVocal? = null
+    private var karaokeIncoming: DesktopKaraokeVocal? = null
     private var silence: DesktopSilenceSkipper? = null
 
     /** The playing track's heard position, on the sink's played-frame count; see [play]. */
@@ -805,6 +807,7 @@ class DesktopPlaybackEngine(
         // Widened first, whether or not a mix is running, then equalised.
         widen(spatial, track, block, count)
         equalise(equalizer, block, count)
+        karaoke?.process(block, count)
         if (fadeRemaining <= 0 || incoming == null) return block to count
 
         if (mixed.size < count) mixed = FloatArray(count)
@@ -815,6 +818,7 @@ class DesktopPlaybackEngine(
         if (other != null) {
             widen(spatialIncoming, incoming, other, otherCount)
             equalise(equalizerIncoming, other, otherCount)
+            karaokeIncoming?.process(other, otherCount)
         }
         val channels = sink.format.channels.coerceAtLeast(1)
         val plan = activePlan
@@ -1015,6 +1019,7 @@ class DesktopPlaybackEngine(
         val incoming = upcoming ?: return
         val plan = activePlan
         activePlan = null
+        app.klyra.shared.AutoMixLiveBus.clear()
         transitionEcho = null
         outgoingFilter.open()
         incomingFilter.open()
@@ -1214,6 +1219,7 @@ class DesktopPlaybackEngine(
         sink.flush()
         framesWritten = sink.framesPlayed()
         activePlan = null
+        app.klyra.shared.AutoMixLiveBus.clear()
         transitionEcho = null
         outgoingFilter.open()
         incomingFilter.open()
@@ -1250,6 +1256,8 @@ class DesktopPlaybackEngine(
         speedProcessor = DesktopAudioSpeed(sink.format.channels, sink.format.sampleRate)
         spatial = DesktopSpatialAudio(sink.format.channels, sink.format.sampleRate)
         spatialIncoming = DesktopSpatialAudio(sink.format.channels, sink.format.sampleRate)
+        karaoke = DesktopKaraokeVocal(sink.format.channels)
+        karaokeIncoming = DesktopKaraokeVocal(sink.format.channels)
         equalizer.configure(sink.format.channels, sink.format.sampleRate)
         equalizerIncoming.configure(sink.format.channels, sink.format.sampleRate)
         silence = DesktopSilenceSkipper(sink.format.channels, sink.format.sampleRate)
@@ -1286,6 +1294,8 @@ class DesktopPlaybackEngine(
         speedProcessor = DesktopAudioSpeed(sink.format.channels, sink.format.sampleRate)
         spatial = DesktopSpatialAudio(sink.format.channels, sink.format.sampleRate)
         spatialIncoming = DesktopSpatialAudio(sink.format.channels, sink.format.sampleRate)
+        karaoke = DesktopKaraokeVocal(sink.format.channels)
+        karaokeIncoming = DesktopKaraokeVocal(sink.format.channels)
         equalizer.configure(sink.format.channels, sink.format.sampleRate)
         equalizerIncoming.configure(sink.format.channels, sink.format.sampleRate)
         silence = DesktopSilenceSkipper(sink.format.channels, sink.format.sampleRate)
@@ -1497,6 +1507,25 @@ class DesktopPlaybackEngine(
         fadeRemaining = transitionTotal
         incomingSourceFrames = 0.0
         activePlan = plan
+        val outgoingAnalysis = current?.let { analyzer.analysisFor(it.song.videoId) }
+        val incomingAnalysis = analyzer.analysisFor(incoming.song.videoId)
+        app.klyra.shared.AutoMixLiveBus.update(
+            app.klyra.shared.AutoMixLiveState(
+                active = true,
+                fromBpm = outgoingAnalysis?.bpm?.toInt()?.takeIf { it > 0 },
+                toBpm = incomingAnalysis?.bpm?.toInt()?.takeIf { it > 0 },
+                technique = when {
+                    plan.bassSwap -> "Bass Swap"
+                    plan.echoSeconds > 0.0 -> "Echo Out"
+                    plan.transitionBeats > 0 -> "Beatmatch"
+                    else -> "Smooth Mix"
+                },
+                harmonicMatch = app.klyra.shared.CamelotWheel.isCompatible(
+                    outgoingAnalysis?.key,
+                    incomingAnalysis?.key,
+                ),
+            ),
+        )
         incoming.tempo = if (plan.incomingPlaybackRate > 1.0001) {
             DesktopTempoBuffer(sink.format.channels, sink.format.sampleRate).also {
                 it.speed = plan.incomingPlaybackRate.toFloat()

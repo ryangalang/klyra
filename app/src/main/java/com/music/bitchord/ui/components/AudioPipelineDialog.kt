@@ -65,6 +65,12 @@ import com.music.bitchord.R
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.AudioOutputStatus
+import com.music.bitchord.ui.player.AudioFidelityCalculator
+import com.music.bitchord.ui.player.AudioFidelityGuideSheet
+import com.music.bitchord.ui.player.AudioFidelityRing
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import com.music.bitchord.playback.dsd.DsdFilter
 import com.music.bitchord.playback.dsd.DsdFormat
 import dev.chrisbanes.haze.HazeState
@@ -235,6 +241,57 @@ fun AudioPipelineDialog(
                 .fillMaxWidth()
                 .onGloballyPositioned { columnCoordinates = it },
         ) {
+            var showFidelityGuide by remember { mutableStateOf(false) }
+            val fidelity = remember(nerdStats, outputStatus, eqEnabled, spatialAudio, loudnessNormalization) {
+                val routeName = outputStatus.deviceName
+                val btCodec = outputStatus.bluetoothTelemetry?.codecName
+                val isBt = routeName.contains("bluetooth", ignoreCase = true) ||
+                    btCodec != null
+                val isUsb = outputStatus.isUsb ||
+                    outputStatus.directPlaybackActual ||
+                    routeName.contains("usb", ignoreCase = true) ||
+                    routeName.contains("dac", ignoreCase = true)
+                AudioFidelityCalculator.evaluate(
+                    stats = nerdStats,
+                    isBluetoothOutput = isBt,
+                    bluetoothCodec = btCodec,
+                    isUsbDirect = isUsb,
+                    eqOrDspActive = eqEnabled || spatialAudio || loudnessNormalization,
+                    bitDepthReduced = nerdStats?.isLossless == true &&
+                        (nerdStats?.bitDepth ?: 16) > 16 &&
+                        !outputStatus.outputExact,
+                    resampled = nerdStats?.sampleRateHz != null &&
+                        outputStatus.actualSampleRateHz != null &&
+                        nerdStats?.sampleRateHz != outputStatus.actualSampleRateHz,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, fidelity.ringColor.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                    .clickable { showFidelityGuide = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AudioFidelityRing(score = fidelity.score, ringColor = fidelity.ringColor, size = 50.dp, strokeWidth = 4.5.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(fidelity.tierTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(fidelity.summary, color = Color.White.copy(alpha = 0.68f), fontSize = 11.sp, lineHeight = 14.sp)
+                    Text(
+                        "Tap for Audio Fidelity & Bit-Perfect Guide ›",
+                        color = fidelity.ringColor,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (showFidelityGuide) {
+                AudioFidelityGuideSheet(current = fidelity, onDismiss = { showFidelityGuide = false })
+            }
             // 1. Track Info Stage
             val sourceName = nerdStats?.sourceName ?: "—"
             // DSD is the one source whose own rate is not the rate the

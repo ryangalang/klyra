@@ -25,7 +25,7 @@ internal object DesktopUpdateChecker {
         data class Error(val message: String) : CheckStatus()
     }
 
-    val currentVersion: String = System.getProperty("bitchord.version") ?: "1.8-klyra.13"
+    val currentVersion: String = System.getProperty("bitchord.version") ?: "2.0-klyra.1"
     internal val client = HttpApi().client
 
     private val _checkStatus = MutableStateFlow<CheckStatus>(CheckStatus.Idle)

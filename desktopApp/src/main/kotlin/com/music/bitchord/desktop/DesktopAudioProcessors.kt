@@ -65,6 +65,26 @@ internal class DesktopSpatialAudio(private val channels: Int, sampleRate: Int) {
     }
 }
 
+/** Tier 1 Instant Karaoke mid/side vocal reducer for desktop (0 MB download, zero allocations). */
+internal class DesktopKaraokeVocal(private val channels: Int) {
+    fun process(samples: FloatArray, count: Int) {
+        val level = app.klyra.shared.KaraokeControl.vocalLevelFast
+        if (level >= 0.995f || channels != 2) return
+        val midGain = 0.15f + 0.85f * level
+        val sideBoost = 1.0f + (1.0f - level) * 0.25f
+        var i = 0
+        while (i + 1 < count) {
+            val l = samples[i]
+            val r = samples[i + 1]
+            val mid = (l + r) * 0.5f * midGain
+            val side = (l - r) * 0.5f * sideBoost
+            samples[i] = (mid + side).coerceIn(-1f, 1f)
+            samples[i + 1] = (mid - side).coerceIn(-1f, 1f)
+            i += 2
+        }
+    }
+}
+
 /** Skips long silences, after Media3's `SilenceSkippingAudioProcessor`. */
 internal class DesktopSilenceSkipper(private val channels: Int, sampleRate: Int) {
 

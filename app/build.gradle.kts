@@ -84,8 +84,8 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "1.8-klyra.13"
+        versionCode = 37
+        versionName = "2.0-klyra.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

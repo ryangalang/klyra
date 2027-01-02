@@ -5603,7 +5603,12 @@ class PlaybackService : MediaLibraryService() {
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, equalizer, transition, loudness)
+            val dspChain = DspChain(
+                spatial = spatial,
+                equalizer = equalizer,
+                transition = transition,
+                loudness = loudness,
+            )
             return PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -5974,9 +5979,21 @@ class PlaybackService : MediaLibraryService() {
             // raw value over it would drop the incoming track back to its own
             // tempo halfway through a blend. The controller re-reads the setting
             // when it restores the rate, so the change still lands.
-            AppSettings.playbackSpeed.collect { speed ->
+            combine(
+                AppSettings.playbackSpeed,
+                app.klyra.shared.KaraokeControl.keyShiftSemitones,
+            ) { speed, semitones -> speed to semitones }.collect { (speed, semitones) ->
                 if (crossfade?.isTransitioning() == true) return@collect
-                crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setPlaybackSpeed(speed) }
+                val pitch = Math.pow(2.0, semitones / 12.0).toFloat()
+                if (semitones == 0) {
+                    crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer {
+                        it.playbackParameters = androidx.media3.common.PlaybackParameters(speed, 1f)
+                    }
+                } else {
+                    eachPlayer {
+                        it.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
+                    }
+                }
             }
         }
         scope.launch {

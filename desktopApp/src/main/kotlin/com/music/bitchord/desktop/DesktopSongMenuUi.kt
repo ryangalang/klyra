@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material3.CircularProgressIndicator
@@ -289,6 +290,11 @@ internal fun DesktopSongMenu(
         }
 
         DesktopMenuDivider()
+        DesktopMenuRow(
+            icon = Icons.Rounded.Mic,
+            label = "Karaoke mode",
+            onClick = { app.klyra.shared.KaraokeControl.setStageOpen(true) },
+        )
         DesktopMenuRow(
             icon = Icons.Rounded.Bedtime,
             label = DesktopStrings["sleep_timer", "Sleep timer"],

@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -395,10 +397,44 @@ fun SettingsScreen(
             onQueryChange = { searchQuery = it },
             onSubmit = {},
             placeholder = stringResource(R.string.settings_search_hint),
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
         )
+        var selectedCategory by rememberSaveable { mutableStateOf("All") }
+        val categories = remember { listOf("All", "Playback", "Appearance", "Library", "Account", "System") }
+        val categoryScroll = rememberScrollState()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(categoryScroll)
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            categories.forEach { cat ->
+                val selected = selectedCategory == cat
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .clickable { selectedCategory = cat }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = cat,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium,
+                    )
+                }
+            }
+        }
+        val showAllCats = selectedCategory == "All" || searchQuery.isNotBlank()
+        val showAccount = showAllCats || selectedCategory == "Account"
+        val showPlayback = showAllCats || selectedCategory == "Playback"
+        val showAppearance = showAllCats || selectedCategory == "Appearance"
+        val showLibrary = showAllCats || selectedCategory == "Library"
+        val showSystem = showAllCats || selectedCategory == "System"
 
-        SearchableSettingsGroup(search) {
+        if (showAccount) SearchableSettingsGroup(search) {
             val accountTitle = stringResource(R.string.account_integrations)
             // What the row opens is the scrobbling screen, so the services it
             // signs into are worth typing at this field even though none of
@@ -435,7 +471,7 @@ fun SettingsScreen(
         // above lists that as the module's own row now. Lossless itself is no
         // longer a setting at all — see
         // [SourceResolver.requestForNow][com.music.bitchord.data.sources.SourceResolver.requestForNow].
-        SearchableSettingsGroup(search, header = stringResource(R.string.audio_quality)) {
+        if (showPlayback) SearchableSettingsGroup(search, header = stringResource(R.string.audio_quality)) {
             val sourceTitle = stringResource(R.string.source)
             val sourceSubtitle = stringResource(R.string.sources_subtitle)
             row(sourceTitle, sourceSubtitle, "addon", "lossless") {
@@ -510,7 +546,7 @@ fun SettingsScreen(
         // does this minute cost"; these answer "what am I keeping, and when may
         // it be fetched" — and those two questions only make sense read
         // together, which is what puts them side by side here.
-        SearchableSettingsGroup(search, header = stringResource(R.string.downloads)) {
+        if (showLibrary) SearchableSettingsGroup(search, header = stringResource(R.string.downloads)) {
             val downloadQualityTitle = stringResource(R.string.download_quality)
             row(downloadQualityTitle, "offline", "lossless") {
                 SettingsRow(
@@ -569,7 +605,21 @@ fun SettingsScreen(
             }
         }
 
-        SearchableSettingsGroup(search, header = stringResource(R.string.playback)) {
+        if (showPlayback) SearchableSettingsGroup(search, header = stringResource(R.string.playback)) {
+            val autoMixStyle by app.klyra.shared.AutoMixLiveBus.preferredStyle.collectAsStateWithLifecycle()
+            row("AutoMix style", "dj", "crossfade", "smart dj", "echo out", "smooth", divided = false) {
+                SettingsRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = "AutoMix style",
+                    subtitle = autoMixStyle.description,
+                    value = autoMixStyle.label,
+                    onClick = {
+                        val all = app.klyra.shared.AutoMixStyle.entries
+                        val next = all[(all.indexOf(autoMixStyle) + 1) % all.size]
+                        app.klyra.shared.AutoMixLiveBus.setPreferredStyle(next)
+                    },
+                )
+            }
             val preferMusicOnlyTitle = stringResource(R.string.prefer_music_only)
             row(preferMusicOnlyTitle, "video", "audio", "music video") {
                 SettingsRow(
@@ -790,9 +840,24 @@ fun SettingsScreen(
                     onClick = onEqualizer,
                 )
             }
+            var showFidelityGuide by remember { mutableStateOf(false) }
+            row("Audio Fidelity & Bit-Perfect Guide", "bit perfect", "dac", "score", "lossless", divided = false) {
+                SettingsRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = "Audio Fidelity & Bit-Perfect Guide",
+                    subtitle = "Ring colors, deductions, and when to turn Bit-Perfect on or off",
+                    onClick = { showFidelityGuide = true },
+                )
+            }
+            if (showFidelityGuide) {
+                com.music.bitchord.ui.player.AudioFidelityGuideSheet(
+                    current = null,
+                    onDismiss = { showFidelityGuide = false },
+                )
+            }
         }
 
-        SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {
+        if (showAppearance) SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {
             row("Immersive lock-screen player", "cover", "lock screen", "artwork") {
                 SettingsRow(
                     icon = Icons.Rounded.Lock,
@@ -1084,7 +1149,7 @@ fun SettingsScreen(
             }
         }
 
-        SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
+        if (showSystem) SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
             val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
             row(highPerformanceModeTitle, "frame rate", "refresh rate", "hz", "battery", "smooth") {
                 SettingsRow(
@@ -1143,7 +1208,7 @@ fun SettingsScreen(
             }
         }
 
-        SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
+        if (showLibrary) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
             val localMusicFolderTitle = stringResource(R.string.local_music_folder)
             row(localMusicFolderTitle, "folder", "offline", "files") {
                 SettingsRow(
@@ -1192,7 +1257,7 @@ fun SettingsScreen(
         val cacheLimitMb = if (cacheUnlimited) CACHE_UNLIMITED_STOP_MB else (cacheLimitBytes / (1024 * 1024)).toInt()
         val unlimitedLabel = stringResource(R.string.song_cache_unlimited)
         val cacheLimitLabel = if (cacheUnlimited) unlimitedLabel else formatCacheSize(cacheLimitMb)
-        SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
+        if (showLibrary) SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
             val showCacheFolderTitle = stringResource(R.string.show_cache_folder)
             row(showCacheFolderTitle, "cache", "cached songs", "library", "folder") {
                 SettingsRow(
@@ -1258,7 +1323,7 @@ fun SettingsScreen(
             }
         }
 
-        SearchableSettingsGroup(search, header = stringResource(R.string.your_data)) {
+        if (showAccount) SearchableSettingsGroup(search, header = stringResource(R.string.your_data)) {
             val replayTitle = stringResource(R.string.replay)
             row(replayTitle, "stats", "history", "wrapped") {
                 SettingsRow(
@@ -1313,7 +1378,7 @@ fun SettingsScreen(
 
         // No footer: it only restated the stop-on-close row's own subtitle,
         // which sits four rows above it and says the same thing in fewer words.
-        SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
+        if (showSystem) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
             val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
             row(playNextOnSwipeTitle, "swipe", "queue") {
                 SettingsRow(
@@ -1415,7 +1480,7 @@ fun SettingsScreen(
             }
         }
 
-        SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
+        if (showSystem) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
             val appLanguageTitle = stringResource(R.string.app_language)
             row(appLanguageTitle, "locale", "translate") {
                 val selectedLanguage = AppCompatDelegate.getApplicationLocales().get(0)?.language
@@ -1429,7 +1494,7 @@ fun SettingsScreen(
             }
         }
 
-        SearchableSettingsGroup(search, header = stringResource(R.string.advanced_options)) {
+        if (showSystem) SearchableSettingsGroup(search, header = stringResource(R.string.advanced_options)) {
             val smartAlignmentTitle = stringResource(R.string.smart_version_alignment)
             row(smartAlignmentTitle, "alignment", "sync", "waveform", "video", "audio", "skit", "intro") {
                 SettingsRow(

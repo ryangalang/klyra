@@ -152,7 +152,77 @@ internal fun ArtNowPlayingLayout(
         else -> 0
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF08090D))) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color(0xFF08090D))) {
+        val isWideLandscape = maxWidth > maxHeight * 1.12f
+        if (isWideLandscape) {
+            Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+                AmbientArtworkBackground(
+                    imageUrl = artworkUrl,
+                    isPlaying = isPlaying,
+                    isForeground = isForeground,
+                    reducedMotion = reducedMotion,
+                    darkness = 0.44f,
+                    animationIntensity = animationIntensity,
+                )
+            }
+            val progressFrac = if (durationMs > 0L) (position.positionMs / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars), contentAlignment = Alignment.Center) {
+                ArtLandscapeBody(
+                    song = song,
+                    artworkModel = artworkModel,
+                    sourceCaption = sourceCaption,
+                    audioOutputLabel = audioOutputLabel,
+                    activeLyricLine = activeLyricText,
+                    lyrics = lyrics.orEmpty(),
+                    lyricsSubLines = lyricsSubLines,
+                    lyricsSource = lyricsSource,
+                    lyricsUnavailable = lyricsUnavailable,
+                    lyricsPlayhead = lyricsPlayhead,
+                    queue = queue,
+                    queueIndex = queueIndex,
+                    subView = subView,
+                    repeatMode = repeatMode,
+                    shuffleEnabled = shuffleEnabled,
+                    autoplayEnabled = autoplayEnabled,
+                    position = position,
+                    durationMs = durationMs,
+                    progressFraction = progressFrac,
+                    isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    isLiked = isLiked,
+                    showLike = showLike,
+                    controlsLocked = controlsLocked,
+                    volumeLevel = volumeLevel,
+                    hazeState = hazeState,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    onPlayPause = onPlayPause,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                    onToggleLike = onToggleLike,
+                    onToggleShuffle = onToggleShuffle,
+                    onCycleRepeat = onCycleRepeat,
+                    onToggleAutoplay = onToggleAutoplay,
+                    onJumpTo = onJumpTo,
+                    onRemoveFromQueue = onRemoveFromQueue,
+                    onMoveInQueue = onMoveInQueue,
+                    onClearQueue = onClearQueue,
+                    onQueueDragActiveChange = onQueueDragActiveChange,
+                    onOpenMenu = onOpenMenu,
+                    onOpenLyricsProviders = onOpenLyricsProviders,
+                    onSeekFraction = onSeekFraction,
+                    onSeekToLyric = onSeekToLyric,
+                    onVolumeDrag = onVolumeDrag,
+                    onVolumeRelease = onVolumeRelease,
+                    onToggleLyrics = onToggleLyrics,
+                    onToggleQueue = onToggleQueue,
+                    onCloseSubViews = onCloseSubViews,
+                    onOpenAudioOutput = onOpenAudioOutput,
+                    onOpenPlaybackOrigin = onOpenPlaybackOrigin,
+                    onOpenArtist = onOpenArtist,
+                )
+            }
+            return@BoxWithConstraints
+        }
         // Source subtree blurred by the Liquid Glass buttons & pills
         Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
             AmbientArtworkBackground(

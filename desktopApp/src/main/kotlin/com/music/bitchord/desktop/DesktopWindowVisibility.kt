@@ -30,7 +30,8 @@ internal object DesktopWindowVisibility {
         // the app having broken rather than as it having been hidden.
         DesktopWindowMode.exit()
         _visible.value = false
-        DesktopTrackLog.log("window closed to the tray; playback continues")
+        Runtime.getRuntime().gc()
+        DesktopTrackLog.log("window closed to the tray; memory trimmed and playback continues")
         return false
     }
 }

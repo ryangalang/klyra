@@ -4333,6 +4333,14 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                onOpenKaraoke = if (fromPlayer) {
+                    {
+                        songActions = null
+                        app.klyra.shared.KaraokeControl.setStageOpen(true)
+                    }
+                } else {
+                    null
+                },
             )
         }
         layoutPickerSong?.let { previewSong ->

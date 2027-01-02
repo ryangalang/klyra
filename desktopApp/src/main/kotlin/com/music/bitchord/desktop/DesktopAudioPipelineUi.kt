@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,23 +11,33 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.data.NerdStats
+import com.music.bitchord.ui.player.AudioFidelityCalculator
+import com.music.bitchord.ui.player.AudioFidelityGuideSheet
+import com.music.bitchord.ui.player.AudioFidelityRing
 
 /**
- * The signal chain behind what is playing, stage by stage: the stream that arrived, the decoder,
- * whether anything is being resampled, the processing on top, and the device it lands on.
- *
- * Android opens the same readout from the quality badge — see its `AudioPipelineDialog`.
+ * The signal chain behind what is playing, stage by stage, plus Klyra 2.0's live
+ * Audio Fidelity Score ring (0–100) and Bit-Perfect Guide.
  */
 @Composable
 internal fun DesktopAudioPipelineDialog(
@@ -33,15 +46,58 @@ internal fun DesktopAudioPipelineDialog(
     pipeline: DesktopAudioPipeline,
     onDismiss: () -> Unit,
 ) {
+    var showGuide by remember { mutableStateOf(false) }
+    val source = pipeline.sourceFormat ?: format
+    val fidelity = remember(source, pipeline) {
+        val snapshot = NerdStats.Snapshot(
+            mimeType = source?.codec,
+            bitrateKbps = source?.kbps,
+            sampleRateHz = source?.sampleRateHz,
+            bitDepth = source?.bitDepth,
+            channels = source?.channels,
+        )
+        AudioFidelityCalculator.evaluate(
+            stats = snapshot,
+            isBluetoothOutput = pipeline.deviceName.orEmpty().contains("bluetooth", ignoreCase = true),
+            isUsbDirect = pipeline.deviceName.orEmpty().contains("usb", ignoreCase = true) ||
+                pipeline.deviceName.orEmpty().contains("dac", ignoreCase = true),
+            eqOrDspActive = pipeline.equalizerEnabled || pipeline.skipSilence,
+            bitDepthReduced = (source?.bitDepth ?: 16) > ((pipeline.outputBytesPerSample ?: 2) * 8),
+            resampled = pipeline.resampling,
+        )
+    }
+
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 460) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Text(
                 DesktopStrings["audio_pipeline", "Audio pipeline"],
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            // The engine's own copy, so Source and Decoder cannot disagree while an upgrade lands.
-            val source = pipeline.sourceFormat ?: format
+
+            // Live Audio Fidelity Score card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, fidelity.ringColor.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                    .clickable { showGuide = true }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                AudioFidelityRing(score = fidelity.score, ringColor = fidelity.ringColor, size = 56.dp, strokeWidth = 5.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(fidelity.tierTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                    Text(fidelity.summary, color = DesktopSecondary, fontSize = 11.5.sp, lineHeight = 15.sp)
+                    Text("Tap for Audio Fidelity & Bit-Perfect Guide ›", color = fidelity.ringColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
             PipelineStage(DesktopStrings["pipeline_source", "Source"]) {
                 PipelineRow(DesktopStrings["pipeline_format", "Format"], source?.codecLabel)
                 PipelineRow(DesktopStrings["pipeline_bitrate", "Bitrate"], source?.kbps?.let { "$it kbps" })
@@ -102,6 +158,10 @@ internal fun DesktopAudioPipelineDialog(
             }
         }
     }
+
+    if (showGuide) {
+        AudioFidelityGuideSheet(current = fidelity, onDismiss = { showGuide = false })
+    }
 }
 
 @Composable
@@ -118,7 +178,6 @@ private fun PipelineStage(title: String, content: @Composable () -> Unit) {
     }
 }
 
-/** One measurement. Nothing the engine cannot answer is listed at all, rather than shown as "—". */
 @Composable
 private fun PipelineRow(label: String, value: String?) {
     if (value.isNullOrBlank()) return
@@ -126,7 +185,6 @@ private fun PipelineRow(label: String, value: String?) {
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        // The label keeps its room: a long value used to squeeze it to one character per line.
         Text(
             label,
             color = DesktopSecondary,

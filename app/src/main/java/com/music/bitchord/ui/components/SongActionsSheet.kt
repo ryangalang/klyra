@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.PlaylistRemove
@@ -180,6 +181,8 @@ fun SongActionsSheet(
     onLyricsOffset: (() -> Unit)? = null,
     /** Opens the Now Playing layout picker from the player's three-dot menu. */
     onNowPlayingLayout: (() -> Unit)? = null,
+    /** Opens Simple Karaoke Mode from the player's three-dot menu. */
+    onOpenKaraoke: (() -> Unit)? = null,
     /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
@@ -265,6 +268,14 @@ fun SongActionsSheet(
                 ActionRow(
                     icon = Icons.Rounded.Album,
                     label = "Now Playing Layout",
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onOpenKaraoke?.let {
+                ActionRow(
+                    icon = Icons.Rounded.Mic,
+                    label = "Karaoke mode",
                     accent = palette.accent,
                     onClick = it,
                 )

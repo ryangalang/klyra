@@ -30,6 +30,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -37,6 +38,7 @@ import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -1585,6 +1587,111 @@ fun NowPlayingScreen(
                 onDismiss = { lyricsShare = null },
             )
         }
+
+        // Klyra 2.0 live AutoMix indicator pill (appears only while actively mixing two songs).
+        val autoMixLive by app.klyra.shared.AutoMixLiveBus.state.collectAsStateWithLifecycle()
+        val autoMixPill = autoMixLive.pillLabel()
+        if (autoMixPill != null && !lyricsOpen && !queueOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = statusBarTop + 48.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.62f))
+                        .border(1.dp, Color(0xFFF5C97B).copy(alpha = 0.45f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = if (autoMixLive.harmonicMatch) "✦ $autoMixPill · Harmonic" else "✦ $autoMixPill",
+                        color = Color(0xFFF5C97B),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // Klyra 2.0 Simple Karaoke Stage (launched from 3-dot menu on any mode, Android & Windows).
+        val karaokeOpen by app.klyra.shared.KaraokeControl.stageOpen.collectAsStateWithLifecycle()
+        val karaokeVocal by app.klyra.shared.KaraokeControl.vocalLevel.collectAsStateWithLifecycle()
+        val karaokeKeyShift by app.klyra.shared.KaraokeControl.keyShiftSemitones.collectAsStateWithLifecycle()
+        var karaokeCardOpen by remember { mutableStateOf(false) }
+        var karaokeSpeed by remember { mutableFloatStateOf(1f) }
+        val reduceDynamicBlurOverlay by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+        PlayerBackHandler(enabled = karaokeOpen) { app.klyra.shared.KaraokeControl.setStageOpen(false) }
+        if (karaokeOpen) {
+            val activeLyricsList = (manualLyricsOverride ?: lyrics).orEmpty()
+            KaraokeStageOverlay(
+                song = song,
+                artworkModel = art.request,
+                artworkUrl = remoteArt,
+                lyrics = activeLyricsList,
+                lyricsSubLines = lyricsTranslation.subLines,
+                lyricsSource = lyricsSource,
+                lyricsUnavailable = lyricsUnavailable,
+                lyricsPlayhead = lyricsPlayhead,
+                position = position,
+                durationMs = durationMs,
+                isPlaying = isPlaying,
+                vocalLevel = karaokeVocal,
+                keyShiftSemitones = karaokeKeyShift,
+                playbackSpeed = karaokeSpeed,
+                hazeState = playerHaze,
+                reduceDynamicBlur = reduceDynamicBlurOverlay,
+                reducedMotion = reduceAnimation,
+                onVocalLevelChange = { app.klyra.shared.KaraokeControl.setVocalLevel(it) },
+                onKeyShiftChange = { app.klyra.shared.KaraokeControl.setKeyShift(it) },
+                onPlaybackSpeedChange = { karaokeSpeed = it },
+                onSeekToLyric = seekToLyric,
+                onSeekFraction = onSeekFraction,
+                onPlayPause = onPlayPause,
+                onPrevious = onPrevious,
+                onNext = onNext,
+                onOpenLyricOffset = { showLyricsProviders = true },
+                onOpenShareCard = {
+                    val activeLyricsListNow = (manualLyricsOverride ?: lyrics).orEmpty()
+                    val idx = lastLineAtOrBefore(activeLyricsListNow, position.positionMs)
+                    val picked = if (idx >= 0) {
+                        activeLyricsListNow.subList(idx, minOf(idx + 3, activeLyricsListNow.size))
+                            .filter { it.text.isNotBlank() }
+                    } else {
+                        activeLyricsListNow.filter { it.text.isNotBlank() }.take(3)
+                    }
+                    if (lyricsShareAvailable && picked.isNotEmpty()) {
+                        lyricsShare = LyricsShareRequest(
+                            song = song,
+                            artworkUrl = remoteArt,
+                            lines = picked.map { LyricsShareLine(text = it.text, subText = null) },
+                        )
+                    } else {
+                        karaokeCardOpen = true
+                    }
+                },
+                onDismiss = { app.klyra.shared.KaraokeControl.setStageOpen(false) },
+            )
+            if (karaokeCardOpen) {
+                val activeQuote = remember(activeLyricsList, position.positionMs) {
+                    val idx = lastLineAtOrBefore(activeLyricsList, position.positionMs)
+                    activeLyricsList.getOrNull(idx)?.text.orEmpty()
+                }
+                LyricCardDialog(
+                    song = song,
+                    lyricQuote = activeQuote,
+                    artworkModel = art.request,
+                    onShare = { quote, _, _ ->
+                        PlayerPlatform.host.showMessage("Card ready: ${quote.take(40)}…")
+                    },
+                    onDismiss = { karaokeCardOpen = false },
+                )
+            }
+        }
     }
 
     // A landscape window — a tablet, or a phone on its side — takes an entirely
@@ -1722,7 +1829,7 @@ fun NowPlayingScreen(
         // look at and keeps the subtree drawing.
         .graphicsLayer { alpha = if (docking()) dockFade().coerceAtLeast(DOCK_FADE_FLOOR) else 1f }
 
-    if (landscape) {
+    if (landscape && nowPlayingStyle == com.music.bitchord.data.settings.NowPlayingStyle.LIQUID_GLASS) {
         // Paused always wins outright over a scrub in progress — see
         // [ARTWORK_PAUSE_SHRINK_SCALE].
         val landscapeArtScale by animateFloatAsState(
